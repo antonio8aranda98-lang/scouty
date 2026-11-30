@@ -27,6 +27,15 @@ test('La respuesta de IA debe ser completa, textual y no vacía', () => {
   assert.throws(() => validateAIReport(notesToReport({})));
   const valid = notesToReport({general:'Informe observado.'}); assert.deepEqual(validateAIReport(valid), valid);
 });
+test('Conclusión editable: conserva informes anteriores y rechaza valores inválidos', () => {
+  const report=notesToReport({general:'He observado un buen pase interior.',conclusion:'Te recomiendo dar continuidad a tus apoyos.'});
+  assert.equal(validateAIReport(report).conclusion,report.conclusion);
+  const {conclusion,...previous}=report;
+  assert.equal(validateAIReport(previous).conclusion,'');
+  assert.equal(previous.general,report.general);
+  assert.throws(()=>validateAIReport({...report,conclusion:null}));
+  assert.throws(()=>validateAIReport({...report,conclusion:'x'.repeat(15001)}));
+});
 test('Las notas de borradores anteriores se reúnen sin perder contenido', () => {
   assert.equal(combineNotes({general:'Notas mezcladas',tactics:'Apoyos interiores',improvements:'Mirar antes'}), 'Notas mezcladas\n\nTÁCTICA\nApoyos interiores\n\nASPECTOS DE MEJORA\nMirar antes');
   assert.equal(combineNotes({general:'Todo junto'}),'Todo junto');
@@ -46,7 +55,7 @@ test('PDF de cada modalidad y paginación con observaciones extensas', () => {
   for (const type of ['hundra','scouting','united']) {
     const pdf = buildPDF(type,{data:{...sample(type),name:'María Muñoz Sáez'},report:notesToReport({general:'Observación de prueba. Buen control orientado.'})});
     assert.equal(pdf.getNumberOfPages(),1); assert.ok(pdf.output().startsWith('%PDF-'));
-    const mapped = buildPDF(type,{data:{...sample(type),name:'María Muñoz Sáez'},heatmap:[0,1,3,2,0,0,1,3,0,1,2,0],report:notesToReport({general:'He observado un buen control orientado.'})});
+    const mapped = buildPDF(type,{data:{...sample(type),name:'María Muñoz Sáez'},heatmap:[0,1,3,2,0,0,1,3,0,1,2,0],report:notesToReport({general:'He observado un buen control orientado.',conclusion:'Destacaría tu control orientado en las acciones observadas.'})});
     assert.equal(mapped.getNumberOfPages(),1); assert.ok(mapped.output().startsWith('%PDF-'));
   }
   const pdf = buildPDF('united',{data:sample('united'),report:Object.fromEntries(SECTIONS.map(s=>[s.key,'Control y pase con precisión. '.repeat(250)]))});

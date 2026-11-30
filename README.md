@@ -11,7 +11,9 @@ Una aplicación en español para que los colaboradores de **HUNDRA** y **United 
 5. Pulsa «Crear informe con IA», revisa la redacción y confirma que la has revisado.
 6. Descarga el PDF para compartirlo por el canal autorizado.
 
-OpenAI lee las notas en conjunto y las organiza en visión general, táctica, técnica, físico, actitud, puntos fuertes y mejoras. El colaborador habla en primera persona del singular y se dirige de tú al jugador o jugadora. La redacción distingue lo observado de las valoraciones y conserva las incertidumbres; el colaborador debe revisarla. «Usar mis notas sin IA» crea un borrador literal sin atribuirle una redacción automática. La generación es pública y no pide códigos de acceso; la clave de OpenAI permanece exclusivamente en el servidor. Los borradores antiguos con notas por apartados se reúnen en una sola caja sin perder contenido.
+OpenAI lee las notas en conjunto y las organiza en visión general, táctica, técnica, físico, actitud, puntos fuertes, mejoras y conclusión final. El colaborador habla en primera persona del singular y se dirige de tú al jugador o jugadora. La redacción distingue lo observado de las valoraciones y conserva las incertidumbres; el colaborador debe revisarla. «Usar mis notas sin IA» crea un borrador literal sin atribuirle una redacción automática. La generación es pública y no pide códigos de acceso; la clave de OpenAI permanece exclusivamente en el servidor. Los borradores antiguos con notas por apartados se reúnen en una sola caja sin perder contenido.
+
+El apartado «Conclusión final» aparece al final de la revisión y del PDF, a todo el ancho. La IA redacta un cierre breve con la voz del colaborador, dirigido al jugador y basado en las notas. Puede editarse o escribirse manualmente en los informes ya guardados. Si queda vacío, se omite en el PDF; los borradores anteriores se conservan sin exigir una nueva generación.
 
 ## Tipos y campos obligatorios
 

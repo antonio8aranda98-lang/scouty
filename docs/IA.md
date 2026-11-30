@@ -30,7 +30,7 @@ Se usa Responses API con `store:false`, esquema JSON estricto y máximo 3.000 to
 
 El servidor no guarda informes ni registra notas, claves o respuestas. Los borradores y PDF permanecen en el dispositivo. Las instrucciones piden basarse en las observaciones; esto reduce las invenciones, pero el colaborador debe revisar siempre el resultado antes de descargarlo.
 
-La entrada principal es una única caja con todas las notas mezcladas. El servidor pide al modelo leerlas en conjunto, redactar una síntesis con sentido y distribuir el análisis en los siete apartados. El colaborador es quien habla: toda la redacción usa primera persona del singular para observaciones y recomendaciones, y segunda persona del singular para dirigirse al jugador o jugadora. Evita atribuciones como «el colaborador detalla», «según las notas» y descripciones del destinatario en tercera persona. La síntesis no debe repetir la ficha estadística y las secciones sin evidencia quedan vacías. El diseño visual se aplica con una plantilla común inspirada en el CV de referencia, sin fotos ni copia de sus datos personales. El modelo redacta el texto; no genera imágenes ni modifica el diseño del PDF.
+La entrada principal es una única caja con todas las notas mezcladas. El servidor pide al modelo leerlas en conjunto, redactar una síntesis con sentido y distribuir el análisis en los ocho apartados. El colaborador es quien habla: toda la redacción usa primera persona del singular para observaciones y recomendaciones, y segunda persona del singular para dirigirse al jugador o jugadora. Evita atribuciones como «el colaborador detalla», «según las notas» y descripciones del destinatario en tercera persona. La conclusión final cierra el análisis en un párrafo breve con la valoración global y, cuando consta en las notas, una prioridad de trabajo. No debe inventar potencial futuro ni repetir la introducción. La síntesis no debe repetir la ficha estadística y las secciones sin evidencia quedan vacías. El diseño visual se aplica con una plantilla común inspirada en el CV de referencia, sin fotos ni copia de sus datos personales. El modelo redacta el texto; no genera imágenes ni modifica el diseño del PDF.
 
 ## Cuotas y coste
 
@@ -47,7 +47,7 @@ La entrada principal es una única caja con todas las notas mezcladas. El servid
 
 Entrada: `{ "version": 1, "type": "hundra|scouting|united", "data": { ... }, "notes": { ... } }`. Los campos se definen en `src/model.js`.
 
-Salida: `{ "report": { "general": "", "tactics": "", "technique": "", "physical": "", "attitude": "", "strengths": "", "improvements": "" } }`. Todos los valores son texto y al menos uno contiene observaciones. Un apartado sin evidencia queda vacío.
+Salida: `{ "report": { "general": "", "tactics": "", "technique": "", "physical": "", "attitude": "", "strengths": "", "improvements": "", "conclusion": "" } }`. Todos los valores son texto y al menos uno contiene observaciones. Un apartado sin evidencia queda vacío.
 
 Errores: 400 datos, 403 origen, 413 tamaño, 415 formato, 422 rechazo, 429 cuota/concurrencia, 502 proveedor/formato, 503 configuración o límite del proveedor, 504 timeout. Las notas se conservan y no se exponen detalles privados del proveedor.
 

@@ -6,7 +6,7 @@ import { createApp, configFromEnv } from '../server/index.js';
 import { fieldsFor, notesToReport } from '../src/model.js';
 
 const fixture = type => ({ version: 1, type, data: Object.fromEntries(fieldsFor(type).map(f => [f.key, f.key === 'result' ? '2-1' : f.type === 'number' ? '0' : f.type === 'select' ? f.options[0] : 'Dato ficticio'])), notes: { general: 'En el minuto 23 superó una línea con un pase. Después del descanso perdió presencia.' } });
-const report = notesToReport({ general: 'He observado que participaste en la elaboración y completaste un pase que superó una línea en el minuto 23.' });
+const report = notesToReport({ general: 'He observado que participaste en la elaboración y completaste un pase que superó una línea en el minuto 23.', conclusion: 'Destacaría tu pase para superar una línea, aunque tu participación fue menor tras el descanso.' });
 const success = () => new Response(JSON.stringify({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({ report }) }] }] }), { status: 200 });
 
 test('Validación del servidor en las tres modalidades y rechazo de tipos manipulados', () => {
@@ -32,6 +32,8 @@ test('La petición a OpenAI omite identidad de la ficha y desactiva almacenamien
   assert.match(request.instructions, /primera persona del singular/);
   assert.match(request.instructions, /segunda persona del singular/);
   assert.ok(!request.instructions.includes('Refiérete a la persona como'));
+  assert.equal(request.text.format.schema.properties.report.properties.conclusion.type,'string');
+  assert.ok(request.text.format.schema.properties.report.required.includes('conclusion'));
 });
 test('Respuestas correctas, negativas, incompletas y errores del proveedor', async () => {
   const options = { apiKey: 'fake-key', model: 'gpt-6.1-terra', fetchImpl: async () => success() };

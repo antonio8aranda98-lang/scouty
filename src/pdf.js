@@ -156,7 +156,7 @@ export function buildPDF(type, draft) {
   cursor.y+=includeMap?1:3;
   const summary=(draft.report.general||'').trim();
   if(summary)narrative(cursor,'Lectura del partido',summary,left,width,true);
-  const sections=SECTIONS.filter(s=>s.key!=='general'&&(draft.report[s.key]||'').trim());
+  const sections=SECTIONS.filter(s=>!['general','conclusion'].includes(s.key)&&(draft.report[s.key]||'').trim());
   if(sections.length===1&&!includeMap)narrative(cursor,sections[0].label,draft.report[sections[0].key],left,width);
   else if(sections.length||includeMap) {
     let split=Math.ceil(sections.length/2);
@@ -169,12 +169,17 @@ export function buildPDF(type, draft) {
       }
     }
     const groups=[sections.slice(0,split),sections.slice(split)];
+    const end={...cursor};
     groups.forEach((group,col)=>{
       const column={page:cursor.page,y:cursor.y};
       if(includeMap&&col===1)presenceMap(column,left+cw+gap,cw);
       for(const s of group)narrative(column,s.label,draft.report[s.key],left+col*(cw+gap),cw);
+      if(column.page>end.page||(column.page===end.page&&column.y>end.y))Object.assign(end,column);
     });
+    Object.assign(cursor,end);
   }
+  const conclusion=(draft.report.conclusion||'').trim();
+  if(conclusion){cursor.y+=4;narrative(cursor,'Conclusión final',conclusion,left,width,true);}
   const count=doc.getNumberOfPages();
   for(let page=1;page<=count;page++) {
     doc.setPage(page); pageHeader(page!==1); doc.setDrawColor(...t.border);doc.setLineWidth(.25);doc.line(left,282,197,282);
