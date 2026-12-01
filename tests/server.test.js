@@ -9,6 +9,29 @@ const fixture = type => ({ version: 1, type, data: Object.fromEntries(fieldsFor(
 const report = notesToReport({ general: 'He observado que participaste en la elaboración y completaste un pase que superó una línea en el minuto 23.', conclusion: 'Destacaría tu pase para superar una línea, aunque tu participación fue menor tras el descanso.' });
 const success = () => new Response(JSON.stringify({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({ report }) }] }] }), { status: 200 });
 
+test('El modelo predeterminado razona y el adaptador acepta respuestas con razonamiento sin mostrarlo', async () => {
+  assert.equal(configFromEnv({}).model, 'gpt-6.2-astra');
+  assert.equal(configFromEnv({ OPENAI_MODEL: 'custom-model' }).model, 'custom-model');
+  for (const type of ['hundra', 'scouting', 'united']) {
+    let outgoing;
+    const actual = await generateReport(validatePayload(fixture(type)), {
+      apiKey: 'fake-key', model: configFromEnv({}).model,
+      fetchImpl: async (_, options) => {
+        outgoing = JSON.parse(options.body);
+        return new Response(JSON.stringify({ status: 'completed', output: [
+          { type: 'reasoning', summary: [] },
+          { type: 'message', content: [{ type: 'output_text', text: JSON.stringify({ report }) }] },
+        ] }));
+      },
+    });
+    assert.equal(outgoing.model, 'gpt-6.2-astra');
+    assert.equal(outgoing.reasoning.effort, 'medium');
+    assert.equal(JSON.parse(outgoing.input).reportType.includes('United'), type === 'united');
+    assert.deepEqual(actual, report);
+    assert.equal(actual.reasoning, undefined);
+  }
+});
+
 test('Validación del servidor en las tres modalidades y rechazo de tipos manipulados', () => {
   for (const type of ['hundra', 'scouting', 'united']) assert.equal(validatePayload(fixture(type)).type, type);
   for (const type of ['__proto__', 'constructor', 'inventado']) assert.throws(() => validatePayload({ ...fixture('hundra'), type }));
@@ -25,7 +48,7 @@ test('Validación del servidor en las tres modalidades y rechazo de tipos manipu
 test('La petición a OpenAI omite identidad de la ficha y desactiva almacenamiento de respuestas', () => {
   const payload = fixture('united'); payload.data.name = 'Nombre que no se debe enviar'; payload.data.studies = 'Estudios privados';
   const request = providerPayload(validatePayload(payload), 'gpt-6.1-terra');
-  assert.equal(request.store, false); assert.equal(request.max_output_tokens, 3000);
+  assert.equal(request.store, false); assert.equal(request.max_output_tokens, 8000); assert.equal(request.reasoning.effort, 'medium');
   assert.ok(!request.input.includes(payload.data.name)); assert.ok(!request.input.includes(payload.data.studies));
   assert.equal(request.text.format.strict, true); assert.equal(request.text.format.schema.additionalProperties, false);
   assert.ok(request.input.includes(payload.notes.general));
@@ -41,7 +64,7 @@ test('Corrección usa exclusivamente el informe editado y valida su tamaño sin 
   assert.deepEqual(Object.keys(payload).sort(),['operation','report','type']);
   const request=providerPayload(payload,'gpt-6.1-terra'), input=JSON.parse(request.input);
   assert.deepEqual(input.report,original);assert.equal(input.data,undefined);assert.equal(input.notes,undefined);
-  assert.ok(!request.input.includes('Nombre privado'));assert.equal(request.store,false);assert.equal(request.max_output_tokens,12000);
+  assert.ok(!request.input.includes('Nombre privado'));assert.equal(request.store,false);assert.equal(request.max_output_tokens,16000);assert.equal(request.reasoning.effort,'low');
   assert.throws(()=>validatePayload({version:1,type:'hundra',operation:'unknown',report:original}));
   assert.throws(()=>validatePayload({version:1,type:'hundra',operation:'proofread',report:{}}));
   assert.throws(()=>validatePayload({version:1,type:'hundra',operation:'proofread',report:notesToReport({general:'x'.repeat(15000),tactics:'x'.repeat(15000),conclusion:'x'.repeat(10001)})}));

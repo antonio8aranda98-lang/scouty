@@ -6,7 +6,7 @@ export function configFromEnv(env = process.env) {
   const origins = (env.ALLOWED_ORIGINS || 'https://antonio8aranda98-lang.github.io').split(',').map(x => x.trim());
   if (origins.some(o => { try { return new URL(o).origin !== o; } catch { return true; } })) throw new Error('ALLOWED_ORIGINS requiere orígenes completos sin ruta.');
   const apiKey = (env.OPENAI_API_KEY || '').trim();
-  return { origins, apiKey, model: env.OPENAI_MODEL || 'gpt-6.1-terra' };
+  return { origins, apiKey, model: env.OPENAI_MODEL || 'gpt-6.2-astra' };
 }
 function send(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
@@ -30,7 +30,7 @@ function readBody(req) {
     req.on('aborted', () => reject(new PublicError(400, 'La solicitud se ha interrumpido.')));
   });
 }
-export function createApp({ config = configFromEnv(), fetchImpl = fetch, limiter = createLimiter(), timeoutMs = 50000 } = {}) {
+export function createApp({ config = configFromEnv(), fetchImpl = fetch, limiter = createLimiter(), timeoutMs = 110000 } = {}) {
   const ready = Boolean(config.apiKey);
   const server = createServer(async (req, res) => {
     const path = req.url?.split('?')[0];
@@ -67,14 +67,14 @@ export function createApp({ config = configFromEnv(), fetchImpl = fetch, limiter
       else send(res, 502, { error: 'No se ha podido generar el informe. Tus notas se conservan.' });
     } finally { clearTimeout(timeout); release?.(); res.off('close', disconnected); }
   });
-  server.requestTimeout = 65000; server.headersTimeout = 10000; server.keepAliveTimeout = 5000;
+  server.requestTimeout = 125000; server.headersTimeout = 10000; server.keepAliveTimeout = 5000;
   server.maxHeadersCount = 30;
   return server;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT || 3000);
   const server = createApp();
-  server.listen(port, '0.0.0.0', () => console.log(`Scouty API listening on port ${port}`));
+  server.listen(port, '0.0.0.0', () => console.log(`Scouty API listening on port ${port}; AI model: ${configFromEnv().model}`));
   const stop = () => { server.close(() => process.exit(0)); setTimeout(() => process.exit(1), 20000).unref(); };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }

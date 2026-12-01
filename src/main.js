@@ -161,7 +161,7 @@ async function requestAIReport(payload, phase='Redactando…') {
   const health=await fetch(new URL('/health',url),{signal:AbortSignal.timeout(120000),credentials:'omit',redirect:'error'});
   if(!health.ok||!(await health.json()).aiReady) throw new Error('El servicio de IA aún no está activado. Antonio debe completar la configuración.');
   aiPhase=phase; render();
-  const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(60000),credentials:'omit',redirect:'error'});
+  const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(120000),credentials:'omit',redirect:'error'});
   if(!response.ok) {
     const detail=await response.json().catch(()=>({}));
     throw new Error(typeof detail.error==='string'&&detail.error.length<300?detail.error:'No se pudo completar la solicitud.');

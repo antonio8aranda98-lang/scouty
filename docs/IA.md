@@ -9,7 +9,7 @@ Crea un Web Service desde este repositorio y la rama `main`. Usa Node.js 22 o po
 | Variable | Valor |
 | --- | --- |
 | `OPENAI_API_KEY` | Clave del proyecto Scouty, introducida directamente en Render |
-| `OPENAI_MODEL` | `gpt-6.1-terra` |
+| `OPENAI_MODEL` | `gpt-6.2-astra` |
 | `ALLOWED_ORIGINS` | `https://antonio8aranda98-lang.github.io`, sin ruta |
 
 El acceso a la IA es público por decisión del propietario: no hay cuentas, códigos ni cabecera de autorización. `ACCESS_CODES` ya no se utiliza; una variable antigua con ese nombre no tiene efecto. La clave OpenAI sigue siendo privada y solo se configura en el servidor.
@@ -20,15 +20,19 @@ El acceso a la IA es público por decisión del propietario: no hay cuentas, có
 
 Configura `VITE_AI_ENDPOINT=https://URL-DEL-SERVIDOR/reports` al compilar. La URL es pública. Nunca pongas secretos en variables `VITE_`.
 
-La web espera hasta 120 segundos a que despierte un servidor gratuito, y hasta 60 segundos adicionales para la redacción. El servidor cancela la llamada a OpenAI a los 50 segundos. No se reintenta automáticamente una generación para evitar gasto duplicado.
+La web espera hasta 120 segundos a que despierte un servidor gratuito, y hasta 120 segundos adicionales para la redacción. El servidor cancela la llamada a OpenAI a los 110 segundos. No se reintenta automáticamente una generación para evitar gasto duplicado.
 
 ## Datos y revisión
 
 La ficha y las notas llegan por HTTPS al servidor de Scouty. Este valida los campos y omite campos desconocidos. A OpenAI envía las notas y, si existen, categoría, titular/suplente, minutos, goles, asistencias, paradas, nota y nivel. **Omite de la ficha nombre, equipo, liga, partido, resultado y estudios.** Los datos personales escritos dentro de las notas sí se envían.
 
-Se usa Responses API con `store:false`, esquema JSON estricto y máximo 3.000 tokens de salida para generar y 12.000 para corregir un informe ya editado, sin herramientas externas, archivos, búsquedas ni conversaciones persistentes. `store:false` no significa retención cero: se aplican los [controles de datos de OpenAI](https://developers.openai.com/api/docs/guides/your-data).
+Se usa Responses API con `store:false`, esquema JSON estricto y GPT-6.2 Astra por defecto. La generación emplea razonamiento `medium` y un máximo de 8.000 tokens; la corrección del texto editado emplea `low` y 16.000. Estos presupuestos incluyen razonamiento interno y texto final, no son una longitud objetivo del informe. No se usan herramientas externas, archivos, búsquedas ni conversaciones persistentes. `store:false` no significa retención cero: se aplican los [controles de datos de OpenAI](https://developers.openai.com/api/docs/guides/your-data).
+
+La configuración anterior usaba GPT-6.1 Terra sin razonamiento. El nuevo modelo prioriza la calidad y tiene una tarifa por token superior: consulta las tarifas actuales de [Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra) y [Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra). El razonamiento también se factura como salida. No hay un coste fijo por informe; depende de las notas, del texto y del razonamiento consumido. No se sustituye automáticamente por un modelo inferior si falla.
 
 El servidor no guarda informes ni registra notas, claves o respuestas. Los borradores y PDF permanecen en el dispositivo. Las instrucciones piden basarse en las observaciones; esto reduce las invenciones, pero el colaborador debe revisar siempre el resultado antes de descargarlo.
+
+`server/scouting-instructions.js` define el criterio de ojeador: conservar negaciones, sujeto, fase de juego, momento y grado de certeza; separar decisión y ejecución; no convertir escasa participación en desinterés ni una acción aislada en una cualidad permanente. Los tecnicismos solo se emplean cuando la acción descrita los respalda. Las ambigüedades relevantes se expresan como límites de observación y las contradicciones no se resuelven inventando hechos. No se deducen lesiones, carácter, causas físicas ni proyecciones sin evidencia.
 
 La entrada principal es una única caja con todas las notas mezcladas. El servidor pide al modelo leerlas en conjunto, redactar una síntesis con sentido y distribuir el análisis en los ocho apartados. El colaborador es quien habla: toda la redacción usa primera persona del singular para observaciones y recomendaciones, y segunda persona del singular para dirigirse al jugador o jugadora. Evita atribuciones como «el colaborador detalla», «según las notas» y descripciones del destinatario en tercera persona. La conclusión final cierra el análisis en un párrafo breve con la valoración global y, cuando consta en las notas, una prioridad de trabajo. No debe inventar potencial futuro ni repetir la introducción. La síntesis no debe repetir la ficha estadística y las secciones sin evidencia quedan vacías. El diseño visual se aplica con una plantilla común inspirada en el CV de referencia, sin fotos ni copia de sus datos personales. El modelo redacta el texto; no genera imágenes ni modifica el diseño del PDF.
 
