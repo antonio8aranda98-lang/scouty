@@ -35,6 +35,21 @@ test('La petición a OpenAI omite identidad de la ficha y desactiva almacenamien
   assert.equal(request.text.format.schema.properties.report.properties.conclusion.type,'string');
   assert.ok(request.text.format.schema.properties.report.required.includes('conclusion'));
 });
+test('Corrección usa exclusivamente el informe editado y valida su tamaño sin recuperar notas',async()=>{
+  const original=notesToReport({general:'En el 71 te vi mas activo.',conclusion:'Te recomiendo mirar antes.'});
+  const payload=validatePayload({version:1,type:'hundra',operation:'proofread',report:original,data:{name:'Nombre privado'},notes:{general:'Notas antiguas que no deben enviarse'}});
+  assert.deepEqual(Object.keys(payload).sort(),['operation','report','type']);
+  const request=providerPayload(payload,'gpt-6.1-terra'), input=JSON.parse(request.input);
+  assert.deepEqual(input.report,original);assert.equal(input.data,undefined);assert.equal(input.notes,undefined);
+  assert.ok(!request.input.includes('Nombre privado'));assert.equal(request.store,false);assert.equal(request.max_output_tokens,12000);
+  assert.throws(()=>validatePayload({version:1,type:'hundra',operation:'unknown',report:original}));
+  assert.throws(()=>validatePayload({version:1,type:'hundra',operation:'proofread',report:{}}));
+  assert.throws(()=>validatePayload({version:1,type:'hundra',operation:'proofread',report:notesToReport({general:'x'.repeat(15000),tactics:'x'.repeat(15000),conclusion:'x'.repeat(10001)})}));
+  const corrected={...original,general:'En el 71 te vi más activo.'};
+  const options={apiKey:'fake-key',model:'gpt-6.1-terra',fetchImpl:async()=>new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({report:corrected})}]}]}))};
+  assert.deepEqual(await generateReport(payload,options),corrected);
+  await assert.rejects(generateReport(payload,{...options,fetchImpl:async()=>success()}));
+});
 test('Respuestas correctas, negativas, incompletas y errores del proveedor', async () => {
   const options = { apiKey: 'fake-key', model: 'gpt-6.1-terra', fetchImpl: async () => success() };
   assert.deepEqual(await generateReport(validatePayload(fixture('hundra')), options), report);
@@ -70,11 +85,12 @@ test('HTTP público sin código: CORS, datos inválidos, cuota, timeout y éxito
   response = await fetch(url + '/reports', {method:'POST', headers, body:JSON.stringify({...fixture('hundra'),data:{}})}); assert.equal(response.status,400);
   assert.equal(calls,1);
   response = await fetch(url + '/reports', {method:'POST', headers, body:JSON.stringify(fixture('hundra'))}); assert.equal(response.status,200); assert.deepEqual(await response.json(),{report}); assert.equal(calls,2);
+  response=await fetch(url+'/reports',{method:'POST',headers,body:JSON.stringify({version:1,type:'hundra',operation:'proofread',report})});assert.equal(response.status,200);assert.deepEqual(await response.json(),{report});assert.equal(calls,3);
   const limitedApp = createApp({config, limiter:createLimiter({perHour:1}), fetchImpl:async()=>success()});
   limitedApp.listen(0,'127.0.0.1'); await once(limitedApp,'listening'); t.after(()=>limitedApp.close());
   const limitedUrl=`http://127.0.0.1:${limitedApp.address().port}/reports`;
   assert.equal((await fetch(limitedUrl,{method:'POST',headers,body:JSON.stringify(fixture('hundra'))})).status,200);
-  response=await fetch(limitedUrl,{method:'POST',headers,body:JSON.stringify(fixture('united'))}); assert.equal(response.status,429);
+  response=await fetch(limitedUrl,{method:'POST',headers,body:JSON.stringify({version:1,type:'united',operation:'proofread',report})}); assert.equal(response.status,429);
   assert.equal(response.headers.get('Retry-After'),'3600');
   const timeoutApp = createApp({config,timeoutMs:5,fetchImpl: async (_,options) => { await once(options.signal,'abort'); throw options.signal.reason; }});
   timeoutApp.listen(0,'127.0.0.1'); await once(timeoutApp,'listening'); t.after(()=>timeoutApp.close());

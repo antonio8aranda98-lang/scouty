@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fieldsFor, validate, notesToReport, hasNotes, validateAIReport, combineNotes, emptyDraft, SECTIONS } from '../src/model.js';
+import { fieldsFor, validate, notesToReport, hasNotes, validateAIReport, validateProofreadReport, combineNotes, emptyDraft, SECTIONS } from '../src/model.js';
 import { buildPDF, filename } from '../src/pdf.js';
 import { emptyHeatmap, normalizeHeatmap, hasHeatmap, nextHeatmapLevel, HEATMAP_ZONES } from '../src/heatmap-model.js';
 const sample = type => Object.fromEntries(fieldsFor(type).map(f => [f.key, f.key === 'result' ? '2-1' : f.type === 'number' ? '0' : f.type === 'select' ? f.options[0] : 'Ejemplo de prueba']));
@@ -40,6 +40,15 @@ test('Las notas de borradores anteriores se reúnen sin perder contenido', () =>
   assert.equal(combineNotes({general:'Notas mezcladas',tactics:'Apoyos interiores',improvements:'Mirar antes'}), 'Notas mezcladas\n\nTÁCTICA\nApoyos interiores\n\nASPECTOS DE MEJORA\nMirar antes');
   assert.equal(combineNotes({general:'Todo junto'}),'Todo junto');
   assert.equal(combineNotes({}),'');
+});
+test('La corrección mantiene apartados vacíos, contenido no vacío y cifras en cada apartado',()=>{
+  const before=notesToReport({general:'En el 71 te vi mas activo.',conclusion:'Te recomiendo mirar antes.'});
+  const after={...before,general:'En el 71 te vi más activo.'};
+  assert.deepEqual(validateProofreadReport(before,after),after);
+  assert.equal(before.general,'En el 71 te vi mas activo.');
+  assert.throws(()=>validateProofreadReport(before,{...after,physical:'Tienes buena resistencia.'}));
+  assert.throws(()=>validateProofreadReport(before,{...after,conclusion:''}));
+  assert.throws(()=>validateProofreadReport(before,{...after,general:'En el 72 te vi más activo.'}));
 });
 test('Mapa opcional: borradores antiguos, datos dañados y doce zonas sin valores inventados', () => {
   assert.deepEqual(normalizeHeatmap(undefined),emptyHeatmap());

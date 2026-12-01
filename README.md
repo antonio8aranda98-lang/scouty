@@ -15,6 +15,8 @@ OpenAI lee las notas en conjunto y las organiza en visión general, táctica, t�
 
 El apartado «Conclusión final» aparece al final de la revisión y del PDF, a todo el ancho. La IA redacta un cierre breve con la voz del colaborador, dirigido al jugador y basado en las notas. Puede editarse o escribirse manualmente en los informes ya guardados. Si queda vacío, se omite en el PDF; los borradores anteriores se conservan sin exigir una nueva generación.
 
+Durante la revisión puedes retocar cualquier apartado y pulsar «Corregir redacción con IA». Se corrige el texto actual, incluidos los añadidos manuales. La propuesta se compara con tu versión y solo se guarda al elegir «Aplicar corrección»; «Conservar mi texto» o cerrar la ventana deja el informe intacto. Después se puede seguir editando y confirmar la revisión antes de descargar. Esta corrección no vuelve a las notas originales ni cambia la ficha o el mapa.
+
 ## Tipos y campos obligatorios
 
 | Tipo | Datos |

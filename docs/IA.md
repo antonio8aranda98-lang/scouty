@@ -26,11 +26,15 @@ La web espera hasta 120 segundos a que despierte un servidor gratuito, y hasta 6
 
 La ficha y las notas llegan por HTTPS al servidor de Scouty. Este valida los campos y omite campos desconocidos. A OpenAI envía las notas y, si existen, categoría, titular/suplente, minutos, goles, asistencias, paradas, nota y nivel. **Omite de la ficha nombre, equipo, liga, partido, resultado y estudios.** Los datos personales escritos dentro de las notas sí se envían.
 
-Se usa Responses API con `store:false`, esquema JSON estricto y máximo 3.000 tokens de salida, sin herramientas externas, archivos, búsquedas ni conversaciones persistentes. `store:false` no significa retención cero: se aplican los [controles de datos de OpenAI](https://developers.openai.com/api/docs/guides/your-data).
+Se usa Responses API con `store:false`, esquema JSON estricto y máximo 3.000 tokens de salida para generar y 12.000 para corregir un informe ya editado, sin herramientas externas, archivos, búsquedas ni conversaciones persistentes. `store:false` no significa retención cero: se aplican los [controles de datos de OpenAI](https://developers.openai.com/api/docs/guides/your-data).
 
 El servidor no guarda informes ni registra notas, claves o respuestas. Los borradores y PDF permanecen en el dispositivo. Las instrucciones piden basarse en las observaciones; esto reduce las invenciones, pero el colaborador debe revisar siempre el resultado antes de descargarlo.
 
 La entrada principal es una única caja con todas las notas mezcladas. El servidor pide al modelo leerlas en conjunto, redactar una síntesis con sentido y distribuir el análisis en los ocho apartados. El colaborador es quien habla: toda la redacción usa primera persona del singular para observaciones y recomendaciones, y segunda persona del singular para dirigirse al jugador o jugadora. Evita atribuciones como «el colaborador detalla», «según las notas» y descripciones del destinatario en tercera persona. La conclusión final cierra el análisis en un párrafo breve con la valoración global y, cuando consta en las notas, una prioridad de trabajo. No debe inventar potencial futuro ni repetir la introducción. La síntesis no debe repetir la ficha estadística y las secciones sin evidencia quedan vacías. El diseño visual se aplica con una plantilla común inspirada en el CV de referencia, sin fotos ni copia de sus datos personales. El modelo redacta el texto; no genera imágenes ni modifica el diseño del PDF.
+
+## Corrección durante la revisión
+
+«Corregir redacción con IA» envía `{ "version": 1, "type": "hundra|scouting|united", "operation": "proofread", "report": { ... } }` al mismo endpoint. Solo el texto actual del informe y el tipo llegan a OpenAI; no se envían la ficha, el mapa ni las notas originales. El límite es de 15.000 caracteres por apartado y 40.000 en total. Las instrucciones piden corregir ortografía y redacción conservando el significado, cada apartado, las negaciones y las cifras. Se rechazan respuestas que añadan o vacíen apartados o cambien las cifras de un apartado. La revisión humana permite comparar y decidir: la propuesta no sustituye el texto hasta que se aplica. Ante un error o al cancelar, el informe editado se conserva. Comparte las cuotas de generación y los tiempos de espera.
 
 ## Cuotas y coste
 
