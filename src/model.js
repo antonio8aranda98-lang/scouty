@@ -2,8 +2,8 @@ import { emptyHeatmap } from './heatmap-model.js';
 
 export const TYPES = {
   hundra: { brand: 'HUNDRA', title: 'Nuestros jugadores', subtitle: 'Seguimiento y evolución', label: 'Seguimiento de jugador HUNDRA', icon: 'shield-check' },
-  scouting: { brand: 'HUNDRA', title: 'Jugadores en captación', subtitle: 'Observación de nuevo talento', label: 'Captación de jugador HUNDRA', icon: 'scan-search' },
-  united: { brand: 'UNITED SPORTS AGENCY', title: 'Jugadoras en captación', subtitle: 'Talento para el siguiente paso', label: 'Captación de jugadora United Sports Agency', icon: 'globe-2' },
+  scouting: { brand: 'HUNDRA', title: 'Captación · Partido global', subtitle: 'Todos los seleccionados en un informe', label: 'Captación global HUNDRA', icon: 'scan-search' },
+  united: { brand: 'UNITED SPORTS AGENCY', title: 'Captación · Partido global', subtitle: 'Todas las seleccionadas en un informe', label: 'Captación global United Sports Agency', icon: 'globe-2' },
 };
 export const SECTIONS = [
   { key: 'general', label: 'Visión general', icon: 'notebook-pen', hint: 'Pega aquí todas tus notas del partido, aunque estén desordenadas. También puedes usar los apartados de abajo.', example: 'Ej.: Primer tiempo muy participativo. En el 23’ rompe la línea con un pase. Tras el descanso pierde presencia…' },

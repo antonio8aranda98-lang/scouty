@@ -20,13 +20,13 @@ El acceso a la IA es público por decisión del propietario: no hay cuentas, có
 
 Configura `VITE_AI_ENDPOINT=https://URL-DEL-SERVIDOR/reports` al compilar. La URL es pública. Nunca pongas secretos en variables `VITE_`.
 
-La web espera hasta 120 segundos a que despierte un servidor gratuito, y hasta 120 segundos adicionales para la redacción. El servidor cancela la llamada a OpenAI a los 110 segundos. No se reintenta automáticamente una generación para evitar gasto duplicado.
+La web espera hasta 120 segundos a que despierte un servidor gratuito, y hasta 120 segundos adicionales para la redacción. En captación global la redacción espera hasta 240 segundos y el servidor cancela a los 220; en seguimiento individual los límites siguen siendo 120 y 110 segundos respectivamente. No se reintenta automáticamente una generación para evitar gasto duplicado.
 
 ## Datos y revisión
 
-La ficha y las notas llegan por HTTPS al servidor de Scouty. Este valida los campos y omite campos desconocidos. A OpenAI envía las notas y, si existen, categoría, titular/suplente, minutos, goles, asistencias, paradas, nota y nivel. **Omite de la ficha nombre, equipo, liga, partido, resultado y estudios.** Los datos personales escritos dentro de las notas sí se envían.
+En seguimiento individual, la ficha y las notas llegan por HTTPS al servidor de Scouty. Este valida los campos y omite campos desconocidos. A OpenAI envía las notas y, si existen, categoría, titular/suplente, minutos, goles, asistencias, paradas, nota y nivel. **Omite de la ficha nombre, equipo, liga, partido, resultado y estudios.** Los datos personales escritos dentro de las notas sí se envían.
 
-Se usa Responses API con `store:false`, esquema JSON estricto y GPT-6.2 Astra por defecto. La generación emplea razonamiento `medium` y un máximo de 8.000 tokens; la corrección del texto editado emplea `low` y 16.000. Estos presupuestos incluyen razonamiento interno y texto final, no son una longitud objetivo del informe. No se usan herramientas externas, archivos, búsquedas ni conversaciones persistentes. `store:false` no significa retención cero: se aplican los [controles de datos de OpenAI](https://developers.openai.com/api/docs/guides/your-data).
+Para seguimiento individual se usa Responses API con `store:false`, esquema JSON estricto y GPT-6.2 Astra por defecto. La generación emplea razonamiento `medium` y un máximo de 8.000 tokens; la corrección del texto editado emplea `low` y 16.000. Estos presupuestos incluyen razonamiento interno y texto final, no son una longitud objetivo del informe. No se usan herramientas externas, archivos, búsquedas ni conversaciones persistentes. `store:false` no significa retención cero: se aplican los [controles de datos de OpenAI](https://developers.openai.com/api/docs/guides/your-data).
 
 La configuración anterior usaba GPT-6.1 Terra sin razonamiento. El nuevo modelo prioriza la calidad y tiene una tarifa por token superior: consulta las tarifas actuales de [Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra) y [Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra). El razonamiento también se factura como salida. No hay un coste fijo por informe; depende de las notas, del texto y del razonamiento consumido. No se sustituye automáticamente por un modelo inferior si falla.
 
@@ -36,9 +36,27 @@ El servidor no guarda informes ni registra notas, claves o respuestas. Los borra
 
 La entrada principal es una única caja con todas las notas mezcladas. El servidor pide al modelo leerlas en conjunto, redactar una síntesis con sentido y distribuir el análisis en los ocho apartados. El colaborador es quien habla: toda la redacción usa primera persona del singular para observaciones y recomendaciones, y segunda persona del singular para dirigirse al jugador o jugadora. Evita atribuciones como «el colaborador detalla», «según las notas» y descripciones del destinatario en tercera persona. La conclusión final cierra el análisis en un párrafo breve con la valoración global y, cuando consta en las notas, una prioridad de trabajo. No debe inventar potencial futuro ni repetir la introducción. La síntesis no debe repetir la ficha estadística y las secciones sin evidencia quedan vacías. El diseño visual se aplica con una plantilla común inspirada en el CV de referencia, sin fotos ni copia de sus datos personales. El modelo redacta el texto; no genera imágenes ni modifica el diseño del PDF.
 
+## Captación global (versión 2)
+
+Solo `scouting` y `united` utilizan este formato; `hundra` conserva el informe individual y el contrato versión 1. La versión 1 de los clientes anteriores sigue admitiéndose.
+
+La ficha del partido requiere partido y resultado. Liga, categoría, fecha y campo son opcionales. Se admiten de 1 a 20 seleccionados con ID estable y una ficha breve: nombre o dorsal y equipo. El resto de campos individuales es opcional, incluidos estudios y nivel en United. Los valores vacíos son desconocidos, nunca cero. Se rechazan IDs repetidos, un mismo dorsal o nombre duplicado en un equipo y estadísticas opcionales inválidas. El mismo dorsal en dos equipos rivales es válido.
+
+Entrada: `{version:2,type:"scouting|united",data:{match,result,league,category,date,venue},players:[{id,data:{name,number,team,position,...}}],notes:{general:"Todas las notas juntas"}}`.
+
+Salida: `{report:{general:"Lectura global",players:[{id,general,tactics,technique,physical,attitude,strengths,improvements,conclusion}],conclusion:"Conclusión global"}}`.
+
+La respuesta debe contener exactamente una entrada por ID seleccionado. El servidor rechaza perfiles desconocidos, duplicados u omitidos y normaliza el orden a la lista original. El modelo atribuye acciones por nombre, dorsal y equipo, deja vacíos los perfiles sin observaciones atribuibles y conserva las dudas relevantes en la lectura global. No reparte observaciones colectivas entre todas las personas. El ojeador mantiene la primera persona al valorar y describe a los seleccionados en tercera persona; este informe global es para revisión interna, no una carta dirigida a una sola persona.
+
+A OpenAI se envían notas, liga/categoría y los campos individuales necesarios: nombre, dorsal, equipo, posición y datos deportivos indicados. Se omiten estudios, mapas, fecha, campo, partido y resultado como campos estructurados. La identidad mínima es necesaria para distinguir las observaciones de personas distintas. Los datos personales incluidos en las notas sí se envían. La interfaz lo explica antes de generar.
+
+La generación global usa el mismo modelo con razonamiento `medium` y hasta 24.000 tokens; la corrección global usa `low` y hasta 32.000, incluyendo razonamiento y texto. El informe admite hasta 15.000 caracteres por apartado y 120.000 de texto en total; el cuerpo HTTP sigue limitado a 200 KB. Un informe global cuenta como una solicitud de la cuota compartida, aunque su coste depende de la extensión y el número de perfiles. No se hacen llamadas separadas por cada seleccionado.
+
+Para corregir se envía `{version:2,type,operation:"proofread",report}`: solo el informe editado, sin ficha ni notas originales. Se comparan antes/después la lectura global, cada apartado de cada persona y la conclusión global. Se rechazan altas, bajas, cambios de ID, vaciado de apartados y cambios de cifras dentro de cada apartado. No se sustituyen los textos hasta que el usuario acepta la propuesta.
+
 ## Corrección durante la revisión
 
-«Corregir redacción con IA» envía `{ "version": 1, "type": "hundra|scouting|united", "operation": "proofread", "report": { ... } }` al mismo endpoint. Solo el texto actual del informe y el tipo llegan a OpenAI; no se envían la ficha, el mapa ni las notas originales. El límite es de 15.000 caracteres por apartado y 40.000 en total. Las instrucciones piden corregir ortografía y redacción conservando el significado, cada apartado, las negaciones y las cifras. Se rechazan respuestas que añadan o vacíen apartados o cambien las cifras de un apartado. La revisión humana permite comparar y decidir: la propuesta no sustituye el texto hasta que se aplica. Ante un error o al cancelar, el informe editado se conserva. Comparte las cuotas de generación y los tiempos de espera.
+«Corregir redacción con IA» envía `{ "version": 1, "type": "hundra|scouting|united", "operation": "proofread", "report": { ... } }` al mismo endpoint. Solo el texto actual del informe y el tipo llegan a OpenAI; no se envían la ficha, el mapa ni las notas originales. En seguimiento individual el límite es de 15.000 caracteres por apartado y 40.000 en total; en captación global se aplican los límites de la sección anterior. Las instrucciones piden corregir ortografía y redacción conservando el significado, cada apartado, las negaciones y las cifras. Se rechazan respuestas que añadan o vacíen apartados o cambien las cifras de un apartado. La revisión humana permite comparar y decidir: la propuesta no sustituye el texto hasta que se aplica. Ante un error o al cancelar, el informe editado se conserva. Comparte las cuotas de generación y los tiempos de espera.
 
 ## Cuotas y coste
 
@@ -59,4 +77,4 @@ Salida: `{ "report": { "general": "", "tactics": "", "technique": "", "physical"
 
 Errores: 400 datos, 403 origen, 413 tamaño, 415 formato, 422 rechazo, 429 cuota/concurrencia, 502 proveedor/formato, 503 configuración o límite del proveedor, 504 timeout. Las notas se conservan y no se exponen detalles privados del proveedor.
 
-`npm test` cubre acceso público, CORS, manipulación de campos, minimización de datos, formato de salida, fallos, cuotas y timeout con un proveedor simulado, sin consumo de saldo. La prueba real final debe usar datos ficticios y verificar redacción, revisión y descarga PDF.
+`npm test` cubre acceso público, CORS, manipulación de campos, minimización de datos, formato de salida, fallos, cuotas y timeout con un proveedor simulado, sin consumo de saldo. También cubre ficha global breve, duplicados por equipo, IDs y perfiles exactos, corrección por persona, migración de borradores, escape de HTML y PDF con ocho seleccionados e índice enlazado. La prueba real final debe usar datos ficticios y verificar redacción, revisión y descarga PDF.

@@ -4,32 +4,29 @@ Una aplicación en español para que los colaboradores de **HUNDRA** y **United 
 
 ## Uso
 
-1. Elige seguimiento HUNDRA, captación HUNDRA o captación United.
-2. Completa los datos obligatorios. Las estadísticas admiten cero; la nota va de 0 a 10.
-3. Pega todas las notas juntas en «Notas del partido». No hace falta ordenarlas ni clasificarlas.
-4. Si quieres añadir un mapa, abre «Mapa de presencia» y toca las zonas observadas. Cada toque pasa por baja, media, alta y sin marcar. La portería rival está siempre a la derecha.
-5. Pulsa «Crear informe con IA», revisa la redacción y confirma que la has revisado.
-6. Descarga el PDF para compartirlo por el canal autorizado.
+**Nuestros jugadores HUNDRA sigue siendo un informe individual**, con los mismos campos obligatorios, notas, revisión, mapa y PDF.
 
-OpenAI lee las notas en conjunto y las organiza en visión general, táctica, técnica, físico, actitud, puntos fuertes, mejoras y conclusión final. El colaborador habla en primera persona del singular y se dirige de tú al jugador o jugadora. La redacción distingue lo observado de las valoraciones y conserva las incertidumbres; el colaborador debe revisarla. «Usar mis notas sin IA» crea un borrador literal sin atribuirle una redacción automática. La generación es pública y no pide códigos de acceso; la clave de OpenAI permanece exclusivamente en el servidor. Los borradores antiguos con notas por apartados se reúnen en una sola caja sin perder contenido.
+**Captación HUNDRA y captación United son informes globales del partido**, con una ficha breve para cada seleccionado:
 
-La redacción utiliza GPT-6.2 Astra con razonamiento y criterio de ojeador: interpreta abreviaturas en contexto, conserva negaciones y cambios durante el partido y distingue decisiones de ejecuciones. Emplea vocabulario técnico cuando las observaciones lo justifican, sin completar las notas con acciones, motivos o cualidades inventadas. La mejora no elimina la necesidad de revisión humana. El modelo y los costes se detallan en [docs/IA.md](docs/IA.md).
+1. Completa una sola vez el partido y el resultado. Liga, categoría, fecha y campo son opcionales.
+2. Añade a los seleccionados: basta nombre **o** dorsal y equipo. Se admiten entre 1 y 20 personas, incluidas las 7–8 habituales. Posición, participación, minutos, estadísticas y nota son opcionales; United añade estudios y nivel opcionales. Un campo vacío significa desconocido, no cero.
+3. Pega todas las notas juntas, identificando cada persona por nombre o dorsal **y equipo**. La IA separa la lectura global y las observaciones individuales, sin mezclar a quienes llevan el mismo dorsal en equipos rivales. Una nota ambigua se conserva como duda en el contexto global.
+4. Revisa y edita la lectura global, cada perfil y las conclusiones. Puedes abrir cada perfil desde el índice y usar «Corregir redacción con IA» para corregir también tus añadidos, comparando la propuesta antes de aplicarla.
+5. Confirma la revisión y descarga **un único PDF** con portada, partido, índice enlazado, perfiles y conclusión global. Mantiene el logo y los colores de cada marca, sin fotos.
 
-El apartado «Conclusión final» aparece al final de la revisión y del PDF, a todo el ancho. La IA redacta un cierre breve con la voz del colaborador, dirigido al jugador y basado en las notas. Puede editarse o escribirse manualmente en los informes ya guardados. Si queda vacío, se omite en el PDF; los borradores anteriores se conservan sin exigir una nueva generación.
+En captación, el ojeador escribe en primera persona y describe en tercera persona a cada seleccionado, para la revisión interna del conjunto. En el seguimiento individual HUNDRA se mantiene el trato directo de tú al jugador.
 
-Durante la revisión puedes retocar cualquier apartado y pulsar «Corregir redacción con IA». Se corrige el texto actual, incluidos los añadidos manuales. La propuesta se compara con tu versión y solo se guarda al elegir «Aplicar corrección»; «Conservar mi texto» o cerrar la ventana deja el informe intacto. Después se puede seguir editando y confirmar la revisión antes de descargar. Esta corrección no vuelve a las notas originales ni cambia la ficha o el mapa.
+La redacción usa GPT-6.2 Astra con razonamiento y terminología de ojeador cuando la evidencia la respalda. Conserva negaciones, cambios durante el partido y dudas; distingue decisiones de ejecuciones y no completa las notas con acciones, motivos o cualidades inventadas. La mejora no elimina la revisión humana. El modelo y los costes se detallan en [docs/IA.md](docs/IA.md).
 
-## Tipos y campos obligatorios
+«Usar mis notas sin IA» conserva el texto literal. En captación lo coloca en la lectura global, sin repartirlo arbitrariamente entre los perfiles: estos se pueden completar a mano. Los apartados vacíos se omiten en el PDF; si un seleccionado no tiene notas atribuibles, aparece como observación pendiente, sin valoración negativa.
 
-| Tipo | Datos |
-| --- | --- |
-| Seguimiento HUNDRA | Nombre y apellidos, partido visto, resultado del partido, titular/suplente, minutos disputados, goles, asistencias, paradas, nota media |
-| Captación HUNDRA | Los anteriores, más dorsal, equipo, liga y categoría |
-| Captación United | Los de captación HUNDRA, más estudios y nivel alto/medio/bajo |
+El mapa de presencia sigue siendo opcional y manual, con 12 zonas y tres niveles de intensidad. En captación cada persona tiene el suyo en «Datos opcionales y mapa individual». La portería rival está siempre a la derecha y una zona sin marcar significa que no hay datos. No representa GPS, distancias, porcentajes ni tiempo medido; no se envía al servidor ni a OpenAI.
 
-La interfaz recoge 9, 13 y 15 campos respectivamente. «Nombre y apellidos» ocupa un solo campo.
+## Borradores y compatibilidad
 
-El mapa de presencia es opcional y manual, con 12 zonas y tres niveles de intensidad. Se guarda por separado en cada borrador y solo aparece en la revisión y el PDF cuando hay alguna zona marcada. «Limpiar mapa» conserva el texto y los datos del informe. No representa posiciones GPS, distancias, porcentajes ni tiempo medido; una zona sin marcar no implica ausencia. El mapa no se envía al servidor ni a OpenAI y no modifica la redacción. Cambiarlo requiere volver a revisar el PDF, pero no volver a generar con IA.
+El seguimiento individual conserva su borrador en `scouty-drafts-v1`. La captación global usa `scouty-match-drafts-v1`, con un borrador independiente para cada marca. La primera vez incorpora la antigua ficha individual de captación como primer seleccionado, conservando datos, notas, texto editado y mapa. La copia individual anterior sigue en su clave original. Al confirmar «Borrar este borrador» en captación se eliminan el borrador global y esa copia individual del mismo tipo. No se convierte el seguimiento de nuestros jugadores en un informe global.
+
+Modificar las notas, la selección o la ficha de captación exige regenerar el informe para incorporar esos cambios. Las ediciones del texto y los mapas requieren revisar de nuevo antes de descargar. Una generación o corrección fallida conserva el texto existente. La corrección solo se aplica al aceptarla; cerrar o conservar deja el texto intacto.
 
 ## Desarrollo
 
@@ -53,9 +50,9 @@ Los informes siguen la estética del CV aportado como referencia: fondo oscuro, 
 ## Datos y privacidad
 
 - El repositorio contiene exclusivamente código y ejemplos ficticios de pruebas. No deben añadirse informes ni datos personales a Git.
-- Cada tipo tiene un borrador independiente en `localStorage`, en ese navegador y dispositivo. No hay cuenta, sincronización, base de datos ni copia de seguridad remota.
+- Cada tipo y formato tiene un borrador independiente en `localStorage`, en ese navegador y dispositivo. No hay cuenta, sincronización, base de datos ni copia de seguridad remota.
 - Los borradores locales no están cifrados. En dispositivos compartidos, usa «Borrar este borrador» al terminar. Si el almacenamiento no está disponible, la interfaz lo indica y el trabajo permanece solo en memoria mientras la página esté abierta.
-- Sin utilizar la IA, los datos de los informes no salen del navegador. Al generar con IA, la ficha y las notas pasan por el servidor de Scouty; este omite los identificadores de la ficha al llamar a OpenAI. Los datos personales escritos en las notas sí se envían. La aplicación carga tipografías de Google Fonts, con alternativas del sistema.
+- Sin utilizar la IA, los datos de los informes no salen del navegador. Al generar con IA, la ficha y las notas pasan por el servidor de Scouty. En seguimiento individual se omiten los identificadores de la ficha al llamar a OpenAI; en captación global se envían nombre o dorsal, equipo y datos deportivos necesarios para atribuir correctamente las notas. Los estudios, mapas, fecha y campo no se envían a OpenAI como campos estructurados. Los datos personales escritos en las notas sí se envían. La aplicación carga tipografías de Google Fonts, con alternativas del sistema.
 - No hay analítica ni seguimiento. Descargar un PDF no lo envía automáticamente a nadie.
 
 ## Conexión con IA
@@ -70,6 +67,6 @@ La URL esperada para este repositorio es `https://antonio8aranda98-lang.github.i
 
 ## Alcance de esta primera versión
 
-Incluye formularios, validaciones, una única caja de notas, revisión editable por apartados, borradores locales, PDF con varias páginas y servidor de redacción con OpenAI. El servicio requiere configurar secretos antes de usarse. No se han añadido fichajes, pagos, promesas de becas ni decisiones automatizadas.
+Incluye seguimiento individual HUNDRA, captación global de ambas marcas, formularios, validaciones, una única caja de notas, revisión editable por perfil, borradores locales, PDF con varias páginas y servidor de redacción con OpenAI. El servicio requiere configurar secretos antes de usarse. No se han añadido fichajes, pagos, promesas de becas ni decisiones automatizadas.
 
 Código © Antonio Aranda. No se concede una licencia de reutilización por el mero hecho de que el repositorio sea público. HUNDRA y United Sports Agency conservan sus marcas.
