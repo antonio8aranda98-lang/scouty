@@ -30,7 +30,7 @@ function readBody(req) {
     req.on('aborted', () => reject(new PublicError(400, 'La solicitud se ha interrumpido.')));
   });
 }
-export function createApp({ config = configFromEnv(), fetchImpl = fetch, limiter = createLimiter(), timeoutMs = 110000 } = {}) {
+export function createApp({ config = configFromEnv(), fetchImpl = fetch, limiter = createLimiter(), timeoutMs = 110000, matchTimeoutMs = 220000 } = {}) {
   const ready = Boolean(config.apiKey);
   const server = createServer(async (req, res) => {
     const path = req.url?.split('?')[0];
@@ -57,7 +57,7 @@ export function createApp({ config = configFromEnv(), fetchImpl = fetch, limiter
     try {
       const input = validatePayload(await readBody(req));
       release = limiter.reserve();
-      timeout = setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), timeoutMs);
+      timeout = setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), input.version===2?matchTimeoutMs:timeoutMs);
       const report = await generateReport(input, { apiKey: config.apiKey, model: config.model, fetchImpl, signal: controller.signal, onProviderError: details => console.error(JSON.stringify({event:'openai_error', ...details})) });
       if (!res.destroyed) send(res, 200, { report });
     } catch (error) {

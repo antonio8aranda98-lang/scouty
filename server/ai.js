@@ -1,11 +1,17 @@
 import { TYPES, SECTIONS, fieldsFor, validate, hasNotes, validateAIReport, validateProofreadReport } from '../src/model.js';
 import { scoutingInstructions } from './scouting-instructions.js';
+import { validateMatchPayload, matchProviderPayload } from './match-ai.js';
+import { validateMatchReport, validateMatchProofread } from '../src/match-model.js';
 
 export class PublicError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 export function validatePayload(input) {
+  if(input?.version===2) {
+    try { return validateMatchPayload(input); }
+    catch(error) { throw new PublicError(400,error.message); }
+  }
   if (!object(input) || input.version !== 1 || !Object.hasOwn(TYPES, input.type) || ![undefined,'generate','proofread'].includes(input.operation)) throw new PublicError(400, 'La solicitud de informe no es válida.');
   if(input.operation==='proofread') {
     let report;
@@ -40,6 +46,7 @@ function reportFormat() {
   } } };
 }
 export function providerPayload(payload, model) {
+  if(payload.version===2) return matchProviderPayload(payload,model);
   if(payload.operation==='proofread') return {
     model,store:false,max_output_tokens:16000,reasoning:{effort:'low'},text:reportFormat(),
     instructions:`Corrige en español la ortografía, las tildes, la puntuación, la concordancia y la redacción del informe actual de fútbol. Es una corrección de estilo, no una nueva generación ni un resumen.
@@ -83,6 +90,7 @@ export async function generateReport(payload, { apiKey, model, fetchImpl = fetch
   const output = content.filter(c => c.type === 'output_text' && typeof c.text === 'string').map(c => c.text).join('');
   try {
     const report=JSON.parse(output).report;
+    if(payload.version===2) return proofread?validateMatchProofread(payload.report,report):validateMatchReport(report,payload.players);
     return proofread?validateProofreadReport(payload.report,report):validateAIReport(report);
   }
   catch { throw new PublicError(502, proofread?'No se pudo validar la corrección. Tu informe actual se conserva.':'OpenAI ha devuelto un formato no válido. Tus notas se conservan.'); }
