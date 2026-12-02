@@ -1,7 +1,7 @@
 import { TYPES, SECTIONS, fieldsFor, validate, hasNotes, validateAIReport, validateProofreadReport } from '../src/model.js';
 import { scoutingInstructions } from './scouting-instructions.js';
 import { validateMatchPayload, matchProviderPayload } from './match-ai.js';
-import { validateMatchReport, validateMatchProofread } from '../src/match-model.js';
+import { validateMatchReport, validateMatchProofread, validateLegacyMatchReport, validateLegacyMatchProofread } from '../src/match-model.js';
 
 export class PublicError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -90,7 +90,10 @@ export async function generateReport(payload, { apiKey, model, fetchImpl = fetch
   const output = content.filter(c => c.type === 'output_text' && typeof c.text === 'string').map(c => c.text).join('');
   try {
     const report=JSON.parse(output).report;
-    if(payload.version===2) return proofread?validateMatchProofread(payload.report,report):validateMatchReport(report,payload.players);
+    if(payload.version===2) {
+      const summary=payload.profileFormat==='summary';
+      return proofread?(summary?validateMatchProofread:validateLegacyMatchProofread)(payload.report,report):(summary?validateMatchReport:validateLegacyMatchReport)(report,payload.players);
+    }
     return proofread?validateProofreadReport(payload.report,report):validateAIReport(report);
   }
   catch { throw new PublicError(502, proofread?'No se pudo validar la corrección. Tu informe actual se conserva.':'OpenAI ha devuelto un formato no válido. Tus notas se conservan.'); }

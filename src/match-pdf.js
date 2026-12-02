@@ -1,5 +1,4 @@
 import { jsPDF } from 'jspdf';
-import { SECTIONS } from './model.js';
 import { playerFields, validateMatchReport } from './match-model.js';
 import { reportTheme, drawBrandLogo } from './brands.js';
 import { DISPLAY_FONT } from './report-font.js';
@@ -50,19 +49,33 @@ export function buildMatchPDF(type,draft) {
   draft.players.forEach((p,i)=>{const name=lines(p.data.name || `Dorsal ${p.data.number}`,72,8.5,'helvetica','bold'),team=lines(p.data.team,52,8.2),h=5+Math.max(name.length,team.length)*4.1;if(cursor.y+h>bottom){next(cursor);heading(cursor,type==='united'?'Seleccionadas · Continuación':'Seleccionados · Continuación');tableHeader();}box(left,cursor.y,width,h);text(String(i+1).padStart(2,'0'),left+3,cursor.y+5,11,t.accent,'Display');name.forEach((v,k)=>text(v,left+15,cursor.y+5+k*4.1,8.5,t.text,'helvetica','bold'));team.forEach((v,k)=>text(v,left+94,cursor.y+5+k*4.1,8.2));text(p.data.number || '-',left+155,cursor.y+5,8,t.muted,'helvetica','normal',{align:'center'});links.push({id:p.id,page:cursor.page,y:cursor.y,h});cursor.y+=h+2;});
   if(draft.players.length && cursor.y+8<bottom)text('Perfiles en las páginas siguientes. Los datos no indicados no equivalen a cero.',left,cursor.y+5,7,t.muted);
   draft.players.forEach((p,index)=>{
-    next(cursor);profilePages.set(p.id,cursor.page);const profile=report.players.find(r=>r.id===p.id);
-    text(`${type==='united'?'SELECCIONADA':'SELECCIONADO'} ${String(index+1).padStart(2,'0')} / ${String(draft.players.length).padStart(2,'0')}`,left,cursor.y,7,t.accent,'helvetica','normal',{charSpace:.8});cursor.y+=7;
-    const name=lines((p.data.name || `Dorsal ${p.data.number}`).toUpperCase(),width,31,'Display');name.forEach(v=>{ensure(cursor,14);text(v,left,cursor.y+10,31,t.text,'Display');cursor.y+=13;});cursor.y+=4;
-    const items=[{label:'Equipo',value:p.data.team},...(p.data.number?[{label:'Dorsal',value:p.data.number}]:[]),...playerFields(type).filter(f=>!['name','number','team'].includes(f.key)&&p.data[f.key]!==''&&p.data[f.key]!==undefined).map(f=>({label:f.label,value:p.data[f.key]}))];
-    cells(cursor,items);cursor.y+=3;
-    paragraph(cursor,'Lectura individual',profile.general,left,width,true);
-    const sections=SECTIONS.filter(s=>!['general','conclusion'].includes(s.key)&&profile[s.key].trim()),cw=(width-8)/2,includeMap=hasHeatmap(p.heatmap);
-    if(sections.length||includeMap){const heights=sections.map(s=>17+lines(profile[s.key],cw-8,9).length*4.25);let split=Math.ceil(sections.length/2),best=Infinity;
-      for(let i=0;i<=sections.length;i++){const height=Math.max(heights.slice(0,i).reduce((a,b)=>a+b,0),heights.slice(i).reduce((a,b)=>a+b,0)+(includeMap?26+(cw-8)*2/3:0));if(height<best){best=height;split=i;}}
-      const end={...cursor};[sections.slice(0,split),sections.slice(split)].forEach((group,col)=>{const c={...cursor},x=left+col*(cw+8);if(includeMap&&col===1)map(c,p.heatmap,x,cw);group.forEach(s=>paragraph(c,s.label,profile[s.key],x,cw));if(c.page>end.page||(c.page===end.page&&c.y>end.y))Object.assign(end,c);});Object.assign(cursor,end);select(cursor);
+    const profile=report.players.find(r=>r.id===p.id);
+    const summary=profile.summary.trim() || 'No dispongo de observaciones individuales suficientes para valorar su nivel. Esta ausencia no constituye una valoración negativa.';
+    const name=lines((p.data.name || `Dorsal ${p.data.number}`).toUpperCase(),width-15,24,'Display');
+    const identity=lines([p.data.team,p.data.number?`Dorsal ${p.data.number}`:''].filter(Boolean).join(' · '),width,8.5);
+    const extra=playerFields(type).filter(f=>!['name','number','team'].includes(f.key)&&p.data[f.key]!==''&&p.data[f.key]!==undefined).map(f=>`${f.label}: ${p.data[f.key]}`).join(' · ');
+    const metadata=extra?lines(extra,width,8.2):[];
+    const content=lines(summary,width-8,10),headerHeight=6+name.length*9+identity.length*4.2+metadata.length*4+10;
+    const includeMap=hasHeatmap(p.heatmap),whole=headerHeight+content.length*4.7+10+(includeMap?85:0);
+    if(index===0 || (whole<=bottom-top&&cursor.y+whole>bottom) || cursor.y+headerHeight+20>bottom)next(cursor);
+    profilePages.set(p.id,cursor.page);
+    function identityHeading(continued=false,summaryTitle=true){
+      ensure(cursor,headerHeight+15);
+      text(String(index+1).padStart(2,'0'),left,cursor.y+7,17,t.accent,'Display');
+      name.forEach((v,i)=>text(v,left+15,cursor.y+7+i*9,24,t.text,'Display'));cursor.y+=name.length*9+3;
+      identity.forEach((v,i)=>text(v,left,cursor.y+3+i*4.2,8.5,t.accent));cursor.y+=identity.length*4.2+3;
+      metadata.forEach((v,i)=>text(v,left,cursor.y+3+i*4,8.2,t.muted));if(metadata.length)cursor.y+=metadata.length*4+3;
+      if(summaryTitle){text(continued?'RESUMEN DE NIVEL · CONTINUACION':'RESUMEN DE NIVEL',left,cursor.y+4,13,t.accent,'Display');cursor.y+=8;}
     }
-    paragraph(cursor,'Conclusión individual',profile.conclusion,left,width,true);
-    if(!SECTIONS.some(s=>profile[s.key].trim()))paragraph(cursor,'Observación pendiente','No hay observaciones individuales atribuibles en este borrador. Esta ausencia no constituye una valoración negativa.',left,width);
+    identityHeading();
+    let at=0;
+    while(at<content.length){
+      const count=Math.max(1,Math.floor((bottom-cursor.y-7)/4.7)),part=content.slice(at,at+count),h=part.length*4.7+6;
+      box(left,cursor.y,width,h,true);part.forEach((v,i)=>text(v,left+4,cursor.y+4.5+i*4.7,10));cursor.y+=h+5;at+=part.length;
+      if(at<content.length){next(cursor);identityHeading(true);}
+    }
+    if(includeMap){if(cursor.y+85>bottom){next(cursor);identityHeading(true,false);}map(cursor,p.heatmap,left,86);}
+    cursor.y+=10;
   });
   if(report.conclusion.trim()){cursor.y+=8;paragraph(cursor,'Conclusión global del ojeador',report.conclusion,left,width,true);}
   links.forEach(link=>{doc.setPage(link.page);text(profilePages.get(link.id),left+179,link.y+5,8,t.accent,'helvetica','bold',{align:'center'});doc.link(left,link.y,width,link.h,{pageNumber:profilePages.get(link.id)});});

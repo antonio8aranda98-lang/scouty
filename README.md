@@ -11,8 +11,10 @@ Una aplicación en español para que los colaboradores de **HUNDRA** y **United 
 1. Completa una sola vez el partido y el resultado. Liga, categoría, fecha y campo son opcionales.
 2. Añade a los seleccionados: basta nombre **o** dorsal y equipo. Se admiten entre 1 y 20 personas, incluidas las 7–8 habituales. Posición, participación, minutos, estadísticas y nota son opcionales; United añade estudios y nivel opcionales. Un campo vacío significa desconocido, no cero.
 3. Pega todas las notas juntas, identificando cada persona por nombre o dorsal **y equipo**. La IA separa la lectura global y las observaciones individuales, sin mezclar a quienes llevan el mismo dorsal en equipos rivales. Una nota ambigua se conserva como duda en el contexto global.
-4. Revisa y edita la lectura global, cada perfil y las conclusiones. Puedes abrir cada perfil desde el índice y usar «Corregir redacción con IA» para corregir también tus añadidos, comparando la propuesta antes de aplicarla.
-5. Confirma la revisión y descarga **un único PDF** con portada, partido, índice enlazado, perfiles y conclusión global. Mantiene el logo y los colores de cada marca, sin fotos.
+4. Revisa y edita la lectura global, el único resumen de nivel de cada persona y la conclusión global. Los resúmenes se muestran abiertos, sin apartados por aspectos. Puedes saltar a cada persona desde el índice y usar «Corregir redacción con IA» para corregir también tus añadidos, comparando la propuesta antes de aplicarla.
+5. Confirma la revisión y descarga **un único PDF** con portada, partido, índice enlazado, resúmenes de nivel y conclusión global. Mantiene el logo y los colores de cada marca, sin fotos.
+
+En captación la IA redacta un único resumen breve del nivel observado por persona, normalmente de uno o dos párrafos, sin separar táctica, técnica, físico ni otros aspectos. Integra solo lo que las notas permiten valorar y no asigna automáticamente niveles alto/medio/bajo ni notas numéricas. El PDF agrupa varios resúmenes en cada página cuando caben. Los informes anteriores reúnen sus textos en ese campo sin perder ediciones, datos ni mapas.
 
 En captación, el ojeador escribe en primera persona y describe en tercera persona a cada seleccionado, para la revisión interna del conjunto. En el seguimiento individual HUNDRA se mantiene el trato directo de tú al jugador.
 

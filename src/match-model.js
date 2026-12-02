@@ -58,9 +58,13 @@ export function validateMatch(type, draft) {
   return [...new Set(errors)];
 }
 export function matchHasReport(report) {
-  return Boolean(report && (report.general?.trim() || report.conclusion?.trim() || report.players?.some(p => SECTIONS.some(s => p[s.key]?.trim()))));
+  return Boolean(report && (report.general?.trim() || report.conclusion?.trim() || report.players?.some(p => p.summary?.trim() || SECTIONS.some(s => p[s.key]?.trim()))));
 }
-export function validateMatchReport(report, roster) {
+export function profileSummary(profile) {
+  if(typeof profile.summary==='string')return profile.summary;
+  return SECTIONS.map(s=>typeof profile[s.key]==='string'?profile[s.key].trim():'').filter(Boolean).join('\n\n');
+}
+export function validateLegacyMatchReport(report, roster) {
   const fail = () => { throw new Error('El informe global tiene un formato incorrecto o no coincide con los seleccionados.'); };
   if (!report || typeof report !== 'object' || Array.isArray(report) || typeof report.general !== 'string' || typeof report.conclusion !== 'string' || report.general.length > 15000 || report.conclusion.length > 15000 || !Array.isArray(report.players)) fail();
   const ids = roster.map(p => p.id);
@@ -76,14 +80,47 @@ export function validateMatchReport(report, roster) {
   if (!matchHasReport(result) || matchReportEntries(result).reduce((n,e) => n + e.value.length,0) > 120000) fail();
   return result;
 }
+export function validateMatchReport(report, roster) {
+  const fail=()=>{throw new Error('El informe global tiene un formato incorrecto o no coincide con los seleccionados.');};
+  if(!report || typeof report!=='object' || Array.isArray(report) || typeof report.general!=='string' || typeof report.conclusion!=='string' || report.general.length>15000 || report.conclusion.length>15000 || !Array.isArray(report.players) || !Array.isArray(roster))fail();
+  const ids=roster.map(p=>p.id);
+  if(!ids.length || ids.length>MAX_PLAYERS || new Set(ids).size!==ids.length || ids.some(id=>typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(id)) || report.players.length!==ids.length)fail();
+  const profiles=new Map();
+  for(const p of report.players){
+    if(!p || !ids.includes(p.id) || profiles.has(p.id))fail();
+    if(Object.hasOwn(p,'summary')){
+      if(typeof p.summary!=='string')fail();
+      // Reject mixed formats instead of silently discarding an old section.
+      if(SECTIONS.some(s=>p[s.key]!==undefined))fail();
+    } else if(SECTIONS.some(s=>typeof p[s.key]!=='string'||p[s.key].length>15000))fail();
+    const summary=profileSummary(p);
+    if(summary.length>120000)fail();
+    profiles.set(p.id,{id:p.id,summary});
+  }
+  const result={general:report.general,players:ids.map(id=>profiles.get(id)),conclusion:report.conclusion};
+  if(!matchHasReport(result)||matchReportEntries(result).reduce((n,e)=>n+e.value.length,0)>120000)fail();
+  return result;
+}
 export function matchReportEntries(report, roster = []) {
   return [ { key: 'general', label: 'Lectura global del partido', value: report.general || '' },
-    ...(report.players || []).flatMap((p,i) => SECTIONS.map(s => ({ key: `${p.id}:${s.key}`, label: `${playerLabel(roster.find(r=>r.id===p.id) || {data:{}},i)} — ${s.label}`, value: p[s.key] || '' }))),
+    ...(report.players || []).map((p,i) => ({ key: `${p.id}:summary`, label: `${playerLabel(roster.find(r=>r.id===p.id) || {data:{}},i)} — Resumen de nivel`, value: profileSummary(p) })),
     { key: 'conclusion', label: 'Conclusión global', value: report.conclusion || '' } ];
 }
 export function validateMatchProofread(before, after) {
-  const original = validateMatchReport(before, before.players), corrected = validateMatchReport(after, before.players);
-  const entries = matchReportEntries(original), updated = matchReportEntries(corrected);
+  const original=validateMatchReport(before,before.players),corrected=validateMatchReport(after,before.players);
+  const entries=matchReportEntries(original),updated=matchReportEntries(corrected);
+  const numbers=text=>(text.match(/\d+(?:[.,]\d+)*/g)||[]).map(n=>n.replace(',','.'));
+  entries.forEach((entry,i)=>{
+    const value=updated[i].value;
+    if(Boolean(entry.value.trim())!==Boolean(value.trim()))throw new Error('La corrección ha añadido o eliminado un resumen. Conserva tu texto y vuelve a intentarlo.');
+    if(JSON.stringify(numbers(entry.value))!==JSON.stringify(numbers(value)))throw new Error('La corrección ha cambiado cifras de una persona. Conserva tu texto y vuelve a intentarlo.');
+  });
+  return corrected;
+}
+export function validateLegacyMatchProofread(before, after) {
+  const original = validateLegacyMatchReport(before, before.players), corrected = validateLegacyMatchReport(after, before.players);
+  const entries=original.players.flatMap(p=>SECTIONS.map(s=>({value:p[s.key]}))),updated=corrected.players.flatMap(p=>SECTIONS.map(s=>({value:p[s.key]})));
+  entries.unshift({value:original.general});updated.unshift({value:corrected.general});entries.push({value:original.conclusion});updated.push({value:corrected.conclusion});
   entries.forEach((entry,i) => {
     // Reuse the individual correction safeguards for each independent text, including empty ones.
     if (!entry.value.trim() && !updated[i].value.trim()) return;
@@ -92,7 +129,7 @@ export function validateMatchProofread(before, after) {
   return corrected;
 }
 export function literalMatchReport(draft) {
-  return { general: draft.notes.general || '', players: draft.players.map(p => ({id:p.id,...notesToReport({})})), conclusion: '' };
+  return { general: draft.notes.general || '', players: draft.players.map(p => ({id:p.id,summary:''})), conclusion: '' };
 }
 export function restoreMatchDraft(type, saved, legacy) {
   if (saved && saved.data && Array.isArray(saved.players) && saved.players.length) {
@@ -107,7 +144,7 @@ export function restoreMatchDraft(type, saved, legacy) {
     d.data=Object.fromEntries(MATCH_FIELDS.map(f=>[f.key,legacy.data?.[f.key] || '']));
     d.players=[{...newPlayer(),data:Object.fromEntries(playerFields(type).map(f=>[f.key,legacy.data?.[f.key] ?? ''])),heatmap:normalizeHeatmap(legacy.heatmap)}];
     d.notes={general:combineNotes(legacy.notes)};d.imported=true;
-    try { const report=validateAIReport(legacy.report);d.report={general:'',players:[{id:d.players[0].id,...report}],conclusion:''};d.stale=Boolean(legacy.stale);d.source=legacy.source; } catch { /* The original draft remains in its old storage key. */ }
+    try { const report=validateAIReport(legacy.report);d.report={general:'',players:[{id:d.players[0].id,summary:profileSummary(report)}],conclusion:''};d.stale=Boolean(legacy.stale);d.source=legacy.source; } catch { /* The original draft remains in its old storage key. */ }
   }
   return d;
 }

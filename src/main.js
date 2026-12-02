@@ -183,7 +183,7 @@ async function makeReport(ai,confirmed=false) {
   if (ai) aiPhase = 'Conectando…';
   busy = true;
   const draft = current();
-  const payload = { version: globalMode()?2:1, type, data: { ...draft.data }, notes: { ...draft.notes }, ...(globalMode()?{players:draft.players.map(p=>({id:p.id,data:{...p.data}}))}:{}) };
+  const payload = { version: globalMode()?2:1, type, ...(globalMode()?{profileFormat:'summary'}:{}), data: { ...draft.data }, notes: { ...draft.notes }, ...(globalMode()?{players:draft.players.map(p=>({id:p.id,data:{...p.data}}))}:{}) };
   render();
   try {
     let report;
@@ -225,7 +225,7 @@ async function proofreadReport() {
   correctionProposal=null;busy=true;aiPhase='Conectando…';render();
   let message='';
   try {
-    const proposed=await requestAIReport({version:globalMode()?2:1,type,operation:'proofread',report:before},'Corrigiendo…');
+    const proposed=await requestAIReport({version:globalMode()?2:1,...(globalMode()?{profileFormat:'summary'}:{}),type,operation:'proofread',report:before},'Corrigiendo…');
     const after=globalMode()?validateMatchProofread(before,proposed):validateProofreadReport(before,proposed);
     if(JSON.stringify(before)===JSON.stringify(after)) message='La IA no ha propuesto cambios. Tu texto se conserva.';
     else correctionProposal={before,after};
