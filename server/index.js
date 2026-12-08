@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { validatePayload, generateReport, createLimiter, PublicError } from './ai.js';
 
@@ -6,7 +7,8 @@ export function configFromEnv(env = process.env) {
   const origins = (env.ALLOWED_ORIGINS || 'https://antonio8aranda98-lang.github.io').split(',').map(x => x.trim());
   if (origins.some(o => { try { return new URL(o).origin !== o; } catch { return true; } })) throw new Error('ALLOWED_ORIGINS requiere orígenes completos sin ruta.');
   const apiKey = (env.OPENAI_API_KEY || '').trim();
-  return { origins, apiKey, model: env.OPENAI_MODEL || 'gpt-6.2-astra' };
+  const crmAiToken=(env.CRM_AI_TOKEN || '').trim();if(crmAiToken && crmAiToken.length<32)throw new Error('CRM_AI_TOKEN debe tener al menos 32 caracteres.');
+  return { origins, apiKey, model: env.OPENAI_MODEL || 'gpt-6.2-astra', crmAiToken };
 }
 function send(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
@@ -56,6 +58,10 @@ export function createApp({ config = configFromEnv(), fetchImpl = fetch, limiter
     let timeout;
     try {
       const input = validatePayload(await readBody(req));
+      if(input.type!=='hundra'){
+        const hash=value=>createHash('sha256').update(value).digest();
+        if(!config.crmAiToken || !timingSafeEqual(hash(req.headers.authorization || ''),hash(`Bearer ${config.crmAiToken}`)))throw new PublicError(403,'La captación requiere iniciar sesión en el CRM privado.');
+      }
       release = limiter.reserve();
       timeout = setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), input.version===2?matchTimeoutMs:timeoutMs);
       const report = await generateReport(input, { apiKey: config.apiKey, model: config.model, fetchImpl, signal: controller.signal, onProviderError: details => console.error(JSON.stringify({event:'openai_error', ...details})) });
