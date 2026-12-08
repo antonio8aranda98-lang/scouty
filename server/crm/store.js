@@ -2,8 +2,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, chmodSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { BRANDS, STAGES, fail, text, owner, publicUser, matchInput, validDate, todayMadrid, monthKey, commissionSummary, teamName, teamKey } from './domain.js';
+import { BRANDS, STAGES, fail, text, owner, publicUser, matchInput, validDate, todayMadrid, monthKey, commissionSummary, teamName, teamKey, teamKeys } from './domain.js';
 import { emptyMatchDraft, restoreMatchDraft, validateMatch, validateMatchReport } from '../../src/match-model.js';
+
+import { initAgenda, agendaColumns, agendaState, setAgendaState, replaceExclusions, excludedTeams, assertAgendaReady, importAgendaGroup, applyAgendaChange } from './agenda-store.js';
 
 const schema = `
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT UNIQUE NOT NULL COLLATE NOCASE,name TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('owner','collaborator')),password_hash TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL);
@@ -29,10 +31,15 @@ export class CRMStore {
     if (filename !== ':memory:') mkdirSync(dirname(filename), { recursive:true, mode:0o700 });
     this.db = new DatabaseSync(filename); this.now = now; this.municipalities = new Set(municipalities);
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;');
-    this.db.exec(schema);
+    this.db.exec(schema);initAgenda(this);
     this.db.exec("UPDATE leads SET stage='contacted' WHERE stage='selected'; UPDATE leads SET stage='met' WHERE stage='meeting'; UPDATE leads SET stage='cold' WHERE stage IN ('next_year','discarded');");
     if (filename !== ':memory:') chmodSync(filename,0o600);
   }
+  agendaState(key) { return agendaState(this,key); }
+  setAgendaState(key,value) { return setAgendaState(this,key,value); }
+  replaceAgendaExclusions(value,checkedAt) { return replaceExclusions(this,value,checkedAt); }
+  importAgendaGroup(actor,value) { return importAgendaGroup(this,actor,value); }
+  applyAgendaChange(actor,id,input) { return applyAgendaChange(this,actor,id,input); }
   close() { this.db.close(); }
   all(sql,...params) { return this.db.prepare(sql).all(...params).map(r=>({...r})); }
   get(sql,...params) { const r=this.db.prepare(sql).get(...params); return r ? {...r} : undefined; }
@@ -69,17 +76,21 @@ export class CRMStore {
     if(this.all('SELECT * FROM matches WHERE date=? AND cancelled=0',data.date).some(m=>['time','home','away','league','category','venue'].every(k=>m[k].toLocaleLowerCase('es')===data[k].toLocaleLowerCase('es'))))fail(409,'Ese partido ya figura en la agenda.');
     const id=randomUUID();this.run('INSERT INTO matches(id,brand,date,time,home,away,league,category,venue,municipality,notes,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',id,...Object.values(data),actor.id,stamp());this.audit(actor,'match.create',id);return this.match(id);
   }
-  match(id) { const m=this.get('SELECT * FROM matches WHERE id=?',id);if(!m)fail(404,'Partido no encontrado.');return m; }
+  match(id) { const m=this.get(`SELECT m.*,${agendaColumns} FROM matches m LEFT JOIN rffm_matches x ON x.match_id=m.id WHERE m.id=?`,id);if(!m)fail(404,'Partido no encontrado.');return m; }
   listMatches(actor) {
     const visits=this.all('SELECT * FROM team_visits'),byKey=new Map(visits.map(v=>[v.team_key,v]));
-    return this.all(`SELECT m.*,a.state AS my_state,r.id AS report_id,r.published_at AS report_published,
+    return this.all(`SELECT m.*,${agendaColumns},a.state AS my_state,r.id AS report_id,r.published_at AS report_published,
       ${actor.role==='owner'?"(SELECT COUNT(*) FROM attendance aw WHERE aw.match_id=m.id AND aw.state='watched')":"CASE WHEN a.state='watched' THEN 1 ELSE 0 END"} AS watched_count,
       (SELECT COUNT(*) FROM attendance aa WHERE aa.match_id=m.id AND aa.state!='cancelled') AS scouts
-      FROM matches m LEFT JOIN attendance a ON a.match_id=m.id AND a.user_id=? LEFT JOIN reports r ON r.match_id=m.id AND r.user_id=? ORDER BY m.date DESC,m.time DESC`,actor.id,actor.id).map(m=>{
-      const home=byKey.get(teamKey(m,m.home)),away=byKey.get(teamKey(m,m.away));
+      FROM matches m LEFT JOIN rffm_matches x ON x.match_id=m.id LEFT JOIN attendance a ON a.match_id=m.id AND a.user_id=? LEFT JOIN reports r ON r.match_id=m.id AND r.user_id=? ORDER BY m.date DESC,m.time DESC`,actor.id,actor.id).map(m=>{
+      const visit=name=>teamKeys(m,name).map(key=>byKey.get(key)).find(v=>v?.state==='watched')||teamKeys(m,name).map(key=>byKey.get(key)).find(Boolean);
+      const home=visit(m.home),away=visit(m.away),excluded=excludedTeams(this,m);
       const seen=[home,away].filter(v=>v?.state==='watched').length;
       const reserved=[home,away].some(v=>v?.state==='planned' && (v.user_id!==actor.id || v.match_id!==m.id));
-      return{...m,home_seen:home?.state==='watched',away_seen:away?.state==='watched',availability:seen===2?'red':seen===1?'orange':'green',reserved,target_teams:[m.home,m.away].filter(name=>byKey.get(teamKey(m,name))?.state!=='watched')};
+      const exclusionCheck=this.agendaState('exclusions')?.checkedAt;
+      const stale=Boolean(m.source_key&&(!m.source_checked_at||this.now()-new Date(m.source_checked_at)>36*3600000||(m.brand==='scouting'&&(!exclusionCheck||this.now()-new Date(exclusionCheck)>36*3600000))));
+      if(actor.role!=='owner')delete m.change_json;
+      return{...m,source_stale:stale,excluded_teams:excluded,home_seen:home?.state==='watched',away_seen:away?.state==='watched',availability:seen===2?'red':seen===1?'orange':'green',reserved,target_teams:[m.home,m.away].filter(name=>visit(name)?.state!=='watched'&&!excluded.includes(name))};
     });
   }
   cancelMatch(actor,id,input) {
@@ -89,16 +100,17 @@ export class CRMStore {
   }
   claim(actor,id) {
     return this.transaction(()=>{
-      const m=this.match(id);if(m.cancelled)fail(409,'El partido está cancelado.');
+      const m=this.match(id);assertAgendaReady(this,m);if(m.cancelled)fail(409,'El partido está cancelado.');
       const previous=this.get('SELECT * FROM attendance WHERE match_id=? AND user_id=?',id,actor.id);
       if(previous && previous.state!=='cancelled')return previous;
-      const teams=[m.home,m.away].map(name=>({name,key:teamKey(m,name),visit:this.get('SELECT * FROM team_visits WHERE team_key=?',teamKey(m,name))}));
-      const targets=teams.filter(t=>t.visit?.state!=='watched');
-      if(!targets.length)fail(409,'Los dos equipos de esta categoría ya han sido vistos.');
-      if(targets.some(t=>t.visit?.state==='planned'))fail(409,'Uno de los equipos pendientes ya está reservado para otra observación.');
+      const excluded=excludedTeams(this,m);
+      const teams=[m.home,m.away].filter(name=>!excluded.includes(name)).map(name=>({name,keys:teamKeys(m,name),visits:teamKeys(m,name).map(key=>this.get('SELECT * FROM team_visits WHERE team_key=?',key))}));
+      const targets=teams.filter(t=>!t.visits.some(v=>v?.state==='watched'));
+      if(!targets.length)fail(409,'Los dos equipos ya han sido vistos o pertenecen a la cartera HUNDRA.');
+      if(targets.some(t=>t.visits.some(v=>v?.state==='planned')))fail(409,'Uno de los equipos pendientes ya está reservado para otra observación.');
       const count=this.get("SELECT COUNT(*) n FROM attendance a JOIN matches m ON m.id=a.match_id WHERE a.user_id=? AND a.state!='cancelled' AND m.cancelled=0 AND substr(m.date,1,7)=?",actor.id,m.date.slice(0,7)).n;
       if(count>=12)fail(409,'Ya tienes 12 partidos elegidos o vistos este mes entre HUNDRA y United.');
-      for(const t of targets)this.run("INSERT INTO team_visits VALUES(?,?,?,?,'planned')",t.key,t.name,id,actor.id);
+      for(const t of targets)for(const key of t.keys)this.run("INSERT INTO team_visits VALUES(?,?,?,?,'planned')",key,t.name,id,actor.id);
       this.run("INSERT INTO attendance VALUES(?,?,'planned',?) ON CONFLICT(match_id,user_id) DO UPDATE SET state='planned',updated_at=excluded.updated_at",id,actor.id,stamp());this.audit(actor,'attendance.claim',id);return{state:'planned'};
     });
   }
@@ -108,7 +120,8 @@ export class CRMStore {
     this.transaction(()=>{this.run("UPDATE attendance SET state='cancelled',updated_at=? WHERE match_id=? AND user_id=?",stamp(),id,actor.id);this.run("DELETE FROM team_visits WHERE match_id=? AND user_id=? AND state='planned'",id,actor.id);this.audit(actor,'attendance.leave',id);});return{ok:true};
   }
   markWatched(actor,id) {
-    const m=this.match(id),a=this.get('SELECT * FROM attendance WHERE match_id=? AND user_id=?',id,actor.id);
+    const m=this.match(id);assertAgendaReady(this,m);const excluded=excludedTeams(this,m);if(this.all('SELECT team_name FROM team_visits WHERE match_id=? AND user_id=?',id,actor.id).some(t=>excluded.includes(t.team_name)))fail(409,'Un equipo seleccionado ahora pertenece a HUNDRA. Libera la reserva y vuelve a elegir solo el rival disponible.');
+    const a=this.get('SELECT * FROM attendance WHERE match_id=? AND user_id=?',id,actor.id);
     if(!a || a.state==='cancelled' || m.cancelled)fail(409,'Elige primero el partido en la agenda.');
     if(m.date>todayMadrid(this.now()))fail(400,'No se puede registrar como visto un partido futuro.');
     if(!this.get('SELECT 1 FROM team_visits WHERE match_id=? AND user_id=?',id,actor.id))fail(409,'El partido no tiene equipos pendientes asignados.');
@@ -130,7 +143,7 @@ export class CRMStore {
   }
   report(actor,id) {
     const r=this.get('SELECT r.*,m.brand AS type FROM reports r JOIN matches m ON m.id=r.match_id WHERE r.id=?',id);
-    if(!r || (actor.role!=='owner' && r.user_id!==actor.id))fail(404,'Informe no encontrado.');return{...parse(r),targets:this.all('SELECT team_name FROM team_visits WHERE match_id=? AND user_id=?',r.match_id,r.user_id).map(t=>t.team_name)};
+    if(!r || (actor.role!=='owner' && r.user_id!==actor.id))fail(404,'Informe no encontrado.');return{...parse(r),targets:this.all('SELECT team_name FROM team_visits WHERE match_id=? AND user_id=?',r.match_id,r.user_id).map(t=>t.team_name).filter((name,i,all)=>all.indexOf(name)===i)};
   }
   saveReport(actor,id,input) {
     const r=this.report(actor,id);if(r.user_id!==actor.id)fail(403,'El informe pertenece a otro colaborador.');

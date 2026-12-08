@@ -21,6 +21,10 @@ export function matchInput(input) {
 }
 export const teamName = value => String(value).normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('es');
 export const teamKey = (match,name) => JSON.stringify([match.brand,teamName(match.category),teamName(name)]);
+export const teamKeys = (match,name) => {
+  const officialId=name===match.home?match.home_id:match.away_id;
+  return [...(officialId&&match.season?[JSON.stringify([match.brand,teamName(match.category),match.season,'rffm',officialId])]:[]),teamKey(match,name)];
+};
 export const publicUser = u => ({ id:u.id, username:u.username, name:u.name, role:u.role, active:Boolean(u.active) });
 export function commissionSummary({ matches, signatures }) {
   const baseCents = Math.min(12, matches.length) * 2500;
