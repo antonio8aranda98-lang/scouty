@@ -7,3 +7,9 @@ dist/
 tmp/
 output/
 *.log
+data/
+backups/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*

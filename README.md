@@ -24,6 +24,12 @@ La redacción usa GPT-6.2 Astra con razonamiento y terminología de ojeador cuan
 
 El mapa de presencia sigue siendo opcional y manual, con 12 zonas y tres niveles de intensidad. En captación cada persona tiene el suyo en «Datos opcionales y mapa individual». La portería rival está siempre a la derecha y una zona sin marcar significa que no hay datos. No representa GPS, distancias, porcentajes ni tiempo medido; no se envía al servidor ni a OpenAI.
 
+## CRM privado de captación
+
+La ampliación de captación y United femenino incluye agenda compartida con reserva y semáforo de equipos ya vistos, informes breves por partido, CRM con permisos por ojeador y estados exclusivos de Antonio, importación histórica, comisiones mensuales y métricas por municipio, categoría y liga. Solo nuestros jugadores HUNDRA conserva el acceso público. La captación exige usuario y contraseña.
+
+El código del CRM está preparado; su activación necesita el servicio persistente, el acceso inicial y la URL real. No se publica histórico ni datos privados en Pages. Las instrucciones, reglas, pruebas y pasos pendientes están en [docs/CRM.md](docs/CRM.md).
+
 ## Borradores y compatibilidad
 
 El seguimiento individual conserva su borrador en `scouty-drafts-v1`. La captación global usa `scouty-match-drafts-v1`, con un borrador independiente para cada marca. La primera vez incorpora la antigua ficha individual de captación como primer seleccionado, conservando datos, notas, texto editado y mapa. La copia individual anterior sigue en su clave original. Al confirmar «Borrar este borrador» en captación se eliminan el borrador global y esa copia individual del mismo tipo. No se convierte el seguimiento de nuestros jugadores en un informe global.
@@ -52,7 +58,7 @@ Los informes siguen la estética del CV aportado como referencia: fondo oscuro, 
 ## Datos y privacidad
 
 - El repositorio contiene exclusivamente código y ejemplos ficticios de pruebas. No deben añadirse informes ni datos personales a Git.
-- Cada tipo y formato tiene un borrador independiente en `localStorage`, en ese navegador y dispositivo. No hay cuenta, sincronización, base de datos ni copia de seguridad remota.
+- El editor público conserva sus borradores en `localStorage`, en ese navegador y dispositivo. El nuevo CRM privado usa cuentas, sesiones y almacenamiento persistente separado; no guarda sus datos en `localStorage`.
 - Los borradores locales no están cifrados. En dispositivos compartidos, usa «Borrar este borrador» al terminar. Si el almacenamiento no está disponible, la interfaz lo indica y el trabajo permanece solo en memoria mientras la página esté abierta.
 - Sin utilizar la IA, los datos de los informes no salen del navegador. Al generar con IA, la ficha y las notas pasan por el servidor de Scouty. En seguimiento individual se omiten los identificadores de la ficha al llamar a OpenAI; en captación global se envían nombre o dorsal, equipo y datos deportivos necesarios para atribuir correctamente las notas. Los estudios, mapas, fecha y campo no se envían a OpenAI como campos estructurados. Los datos personales escritos en las notas sí se envían. La aplicación carga tipografías de Google Fonts, con alternativas del sistema.
 - No hay analítica ni seguimiento. Descargar un PDF no lo envía automáticamente a nadie.

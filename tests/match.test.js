@@ -92,9 +92,9 @@ test('UI global escapa identidad y texto y no exige rellenar estadísticas opcio
   assert.ok(!review.includes('data-profile-section="conclusion"'));
 });
 test('HTTP v2 comparte endpoint y cuotas y rechaza respuestas sin todos los seleccionados',async t=>{
-  const report=matchFixture().report,app=createApp({config:{origins:['https://scouty.example'],apiKey:'fake',model:'gpt-6.2-astra'},fetchImpl:async()=>new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({report})}]}]}))});
+  const report=matchFixture().report,app=createApp({config:{origins:['https://scouty.example'],apiKey:'fake',model:'gpt-6.2-astra',crmAiToken:'private-fixture-token-not-a-real-secret'},fetchImpl:async()=>new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({report})}]}]}))});
   app.listen(0,'127.0.0.1');await once(app,'listening');t.after(()=>app.close());
-  const response=await fetch(`http://127.0.0.1:${app.address().port}/reports`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload())});assert.equal(response.status,200);assert.deepEqual((await response.json()).report,report);
+  const response=await fetch(`http://127.0.0.1:${app.address().port}/reports`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer private-fixture-token-not-a-real-secret'},body:JSON.stringify(payload())});assert.equal(response.status,200);assert.deepEqual((await response.json()).report,report);
 });
 test('PDF global incluye ocho perfiles e índice con enlaces y pagina texto extenso',()=>{
   for(const type of ['scouting','united']){const doc=buildMatchPDF(type,matchFixture());assert.ok(doc.getNumberOfPages()>=2&&doc.getNumberOfPages()<9);assert.ok(doc.output().startsWith('%PDF-'));assert.ok(doc.output().includes('/Subtype /Link'));}

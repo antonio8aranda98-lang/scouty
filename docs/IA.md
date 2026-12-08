@@ -60,9 +60,13 @@ Los clientes de captación anteriores que no envían `profileFormat:"summary"` c
 
 «Corregir redacción con IA» envía `{ "version": 1, "type": "hundra|scouting|united", "operation": "proofread", "report": { ... } }` al mismo endpoint. Solo el texto actual del informe y el tipo llegan a OpenAI; no se envían la ficha, el mapa ni las notas originales. En seguimiento individual el límite es de 15.000 caracteres por apartado y 40.000 en total; en captación global se aplican los límites de la sección anterior. Las instrucciones piden corregir ortografía y redacción conservando el significado, cada apartado, las negaciones y las cifras. Se rechazan respuestas que añadan o vacíen apartados o cambien las cifras de un apartado. La revisión humana permite comparar y decidir: la propuesta no sustituye el texto hasta que se aplica. Ante un error o al cancelar, el informe editado se conserva. Comparte las cuotas de generación y los tiempos de espera.
 
+## Acceso de captación desde el CRM privado
+
+La nueva configuración conserva el seguimiento individual HUNDRA público. Toda solicitud de captación (`scouting` o `united`, incluidas versiones antiguas) exige `Authorization: Bearer <CRM_AI_TOKEN>` servidor a servidor. El CRM solo usa ese secreto después de validar la sesión, el propietario del informe, el origen y CSRF. Nunca se envía al navegador. Sin él la captación falla cerrada; no afecta a nuestros jugadores HUNDRA. Ver [CRM.md](CRM.md) para coordinar servicio, disco, URL, cuenta inicial e histórico antes de activar la ampliación.
+
 ## Cuotas y coste
 
-- Generación pública sin autenticación, con CORS limitado al origen configurado para navegadores. CORS no impide llamadas directas desde otros clientes.
+- Generación de nuestros jugadores HUNDRA sin autenticación, con CORS limitado al origen configurado para navegadores. Captación requiere el secreto del CRM. CORS no sustituye la autenticación.
 - Hasta 40.000 caracteres en la caja única y 200 KB por petición HTTP; validación de servidor para los tres formularios. Por compatibilidad, los clientes antiguos pueden enviar apartados de hasta 12.000 caracteres con un total máximo de 40.000.
 - Hasta 10 intentos por hora, 100 al día y 2 generaciones simultáneas, compartidos por todos los visitantes del servicio. Los fallos del proveedor también consumen cuota.
 - **Los contadores están en memoria y se reinician al reiniciar o redesplegar el proceso. No son un tope mensual de gasto.** El día se calcula en UTC. Una cuota persistente requiere almacenamiento duradero.

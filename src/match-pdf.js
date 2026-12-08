@@ -5,7 +5,7 @@ import { DISPLAY_FONT } from './report-font.js';
 import { hasHeatmap, normalizeHeatmap, HEATMAP_ZONES, heatmapColors } from './heatmap.js';
 const clean=v=>String(v??'').replace(/[\u2010-\u2015]/g,'-').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/…/g,'...').replace(/[^\u0020-\u00ff\n]/g,'');
 
-export function buildMatchPDF(type,draft) {
+export function buildMatchPDF(type,draft,{includeContacts=false}={}) {
   const report=validateMatchReport(draft.report,draft.players),t=reportTheme(type),doc=new jsPDF({unit:'mm',format:'a4',compress:true});
   doc.addFileToVFS('BebasNeue-Regular.ttf',DISPLAY_FONT);doc.addFont('BebasNeue-Regular.ttf','Display','normal');
   doc.setProperties({title:`Captación - ${clean(draft.data.match)}`,subject:'Informe global del partido y seleccionados',creator:'Scouty'});
@@ -53,7 +53,7 @@ export function buildMatchPDF(type,draft) {
     const summary=profile.summary.trim() || 'No dispongo de observaciones individuales suficientes para valorar su nivel. Esta ausencia no constituye una valoración negativa.';
     const name=lines((p.data.name || `Dorsal ${p.data.number}`).toUpperCase(),width-15,24,'Display');
     const identity=lines([p.data.team,p.data.number?`Dorsal ${p.data.number}`:''].filter(Boolean).join(' · '),width,8.5);
-    const extra=playerFields(type).filter(f=>!['name','number','team'].includes(f.key)&&p.data[f.key]!==''&&p.data[f.key]!==undefined).map(f=>`${f.label}: ${p.data[f.key]}`).join(' · ');
+    const extra=[...playerFields(type),...(includeContacts?[{key:'contact',label:'Contacto del jugador o familia'}]:[])].filter(f=>!['name','number','team'].includes(f.key)&&p.data[f.key]!==''&&p.data[f.key]!==undefined).map(f=>`${f.label}: ${p.data[f.key]}`).join(' · ');
     const metadata=extra?lines(extra,width,8.2):[];
     const content=lines(summary,width-8,10),headerHeight=6+name.length*9+identity.length*4.2+metadata.length*4+10;
     const includeMap=hasHeatmap(p.heatmap),whole=headerHeight+content.length*4.7+10+(includeMap?85:0);

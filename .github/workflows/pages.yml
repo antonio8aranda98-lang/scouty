@@ -24,6 +24,7 @@ jobs:
       - run: npm run build
         env:
           VITE_AI_ENDPOINT: https://scouty-ai.onrender.com/reports
+          VITE_CRM_URL: https://scouty-crm.onrender.com
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

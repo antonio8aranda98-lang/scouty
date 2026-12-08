@@ -107,13 +107,14 @@ test('HTTP público sin código: CORS, datos inválidos, cuota, timeout y éxito
   response = await fetch(url + '/reports', {method:'POST', headers, body:JSON.stringify({notes:'x'.repeat(200000)})}); assert.equal(response.status,413);
   response = await fetch(url + '/reports', {method:'POST', headers, body:JSON.stringify({...fixture('hundra'),data:{}})}); assert.equal(response.status,400);
   assert.equal(calls,1);
+  response=await fetch(url+'/reports',{method:'POST',headers,body:JSON.stringify({version:1,type:'united',operation:'proofread',report})});assert.equal(response.status,403);assert.equal(calls,1);
   response = await fetch(url + '/reports', {method:'POST', headers, body:JSON.stringify(fixture('hundra'))}); assert.equal(response.status,200); assert.deepEqual(await response.json(),{report}); assert.equal(calls,2);
   response=await fetch(url+'/reports',{method:'POST',headers,body:JSON.stringify({version:1,type:'hundra',operation:'proofread',report})});assert.equal(response.status,200);assert.deepEqual(await response.json(),{report});assert.equal(calls,3);
   const limitedApp = createApp({config, limiter:createLimiter({perHour:1}), fetchImpl:async()=>success()});
   limitedApp.listen(0,'127.0.0.1'); await once(limitedApp,'listening'); t.after(()=>limitedApp.close());
   const limitedUrl=`http://127.0.0.1:${limitedApp.address().port}/reports`;
   assert.equal((await fetch(limitedUrl,{method:'POST',headers,body:JSON.stringify(fixture('hundra'))})).status,200);
-  response=await fetch(limitedUrl,{method:'POST',headers,body:JSON.stringify({version:1,type:'united',operation:'proofread',report})}); assert.equal(response.status,429);
+  response=await fetch(limitedUrl,{method:'POST',headers,body:JSON.stringify({version:1,type:'hundra',operation:'proofread',report})}); assert.equal(response.status,429);
   assert.equal(response.headers.get('Retry-After'),'3600');
   const timeoutApp = createApp({config,timeoutMs:5,fetchImpl: async (_,options) => { await once(options.signal,'abort'); throw options.signal.reason; }});
   timeoutApp.listen(0,'127.0.0.1'); await once(timeoutApp,'listening'); t.after(()=>timeoutApp.close());
