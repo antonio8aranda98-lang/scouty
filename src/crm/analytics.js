@@ -1,8 +1,9 @@
 export const BRAND_NAMES={scouting:'HUNDRA captación',united:'United femenino'};
 export const STAGE_NAMES={pending_contact:'Pendiente de conseguir contacto',contacted:'Contactado',replied:'Contesta',met:'Reunido',contract_sent:'Contrato enviado',cold:'Frío',warm:'Templado',hot:'Caliente',signed:'Firmado'};
+export const isHistorical=lead=>lead.origin==='historical' || Boolean(lead.source_key);
 export function filteredData(data,filters={}){
   const accepts=(item,date)=>!['brand','league','category','municipality'].some(k=>filters[k] && item[k]!==filters[k]) && (!filters.month || date?.slice(0,7)===filters.month);
-  return{leads:data.leads.filter(l=>accepts(l,l.observed_date)),matches:data.matches.filter(m=>accepts(m,m.date))};
+  return{leads:data.leads.filter(l=>accepts(l,l.observed_date) && (!filters.origin || (filters.origin==='historical')===isHistorical(l))),matches:filters.origin==='historical'?[]:data.matches.filter(m=>accepts(m,m.date))};
 }
 export function groupedMetrics(leads,matches,key,role){
   const groups=new Map();const get=name=>{name ||= 'Sin indicar';if(!groups.has(name))groups.set(name,{name,leads:0,signed:0,watched:0});return groups.get(name);};

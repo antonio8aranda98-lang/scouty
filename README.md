@@ -28,7 +28,7 @@ El mapa de presencia sigue siendo opcional y manual, con 12 zonas y tres niveles
 
 La ampliación de captación y United femenino incluye agenda compartida con reserva y semáforo de equipos ya vistos, informes breves por partido, CRM con permisos por ojeador y estados exclusivos de Antonio, importación histórica, comisiones mensuales y métricas por municipio, categoría y liga. Solo nuestros jugadores HUNDRA conserva el acceso público. La captación exige usuario y contraseña.
 
-El código del CRM está preparado; su activación necesita el servicio persistente, el acceso inicial y la URL real. No se publica histórico ni datos privados en Pages. Las instrucciones, reglas, pruebas y pasos pendientes están en [docs/CRM.md](docs/CRM.md).
+El CRM está activo en https://scouty-crm.onrender.com con servicio y disco propios. El CRM nuevo y el histórico de consulta están separados; las métricas permiten ver cada origen o el acumulado. No se publica histórico ni datos privados en Pages. Las instrucciones, reglas, pruebas y operación están en [docs/CRM.md](docs/CRM.md).
 
 ## Borradores y compatibilidad
 

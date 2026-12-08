@@ -109,6 +109,20 @@ test('CRM: importación histórica idempotente por fila, sin suponer identidad, 
     assert.deepEqual(s.importUnited(owner,source),{added:2,existing:0});assert.deepEqual(s.importUnited(owner,source),{added:0,existing:2});
     const rows=s.leads(owner);assert.equal(rows.length,2);assert.equal(rows.find(l=>l.stage==='signed').signed_date,null);assert.equal(rows.find(l=>l.stage==='signed').source.cells[8],'agosto 2027');
     assert.equal(rows.every(l=>l.scout_id===null && l.observed_date==='' && l.team===''),true);assert.equal(s.leads(alice).length,0);assert.equal(s.commissions(owner,'2026-12',alice.id).totalCents,0);
+    assert.ok(rows.every(l=>l.origin==='historical'));
+    for(const lead of rows){
+      assert.throws(()=>s.updateLead(owner,lead.id,{revision:lead.revision,stage:'hot',ownerNotes:'Cambio'}),/solo de consulta/);
+      assert.throws(()=>s.signLead(owner,lead.id,{revision:lead.revision,date:'2026-12-07'}),/solo de consulta/);
+      assert.throws(()=>s.voidSignature(owner,lead.id,{revision:lead.revision,reason:'Rectificación'}),/solo de consulta/);
+    }
+    assert.deepEqual(s.leads(owner),rows);
+    const m=match(s,owner),r=report(s,alice,m);s.publish(alice,r.id,{revision:r.revision});
+    const all={leads:s.leads(owner),matches:s.listMatches(owner)};
+    assert.equal(filteredData(all,{origin:'new'}).leads.length,1);
+    assert.equal(filteredData(all,{origin:'historical'}).leads.length,2);
+    assert.equal(filteredData(all,{origin:'historical'}).matches.length,0);
+    assert.equal(filteredData(all).leads.length,3);
+    assert.equal(groupedMetrics(all.leads,[],'brand','owner').find(g=>g.name==='united').signed,1);
     assert.throws(()=>s.importUnited(alice,source),/Solo Antonio/);
   }finally{s.close();}
 });
@@ -140,6 +154,11 @@ test('CRM: scrypt, configuración cerrada en producción y API protegida por ses
     assert.equal((await call('data',b).then(x=>x.json())).leads.length,0);assert.equal((await call(`leads/${s.leads(owner)[0].id}`,b)).status,404);
     assert.equal((await call('users',{...a,method:'POST',body:{}})).status,403);
     assert.equal((await call(`leads/${s.leads(owner)[0].id}`,{...a,method:'PATCH',body:{stage:'hot'}})).status,403);
+    s.importUnited(owner,{sourceId:'http-history',values:[[],[],[],['','','','Histórica de prueba','','','SI']]});
+    const historical=s.leads(owner).find(l=>l.origin==='historical');
+    for(const [suffix,method,body] of [['','PATCH',{stage:'hot'}],['/sign','POST',{date:'2026-12-07'}],['/void-signature','POST',{reason:'Rectificación'}]]){
+      assert.equal((await call(`leads/${historical.id}${suffix}`,{...o,method,body:{revision:historical.revision,...body}})).status,403);
+    }
     assert.equal((await call(`matches/${m.id}/watched`,{...a,method:'POST',body:{}})).status,404);
     assert.equal((await call('logout',{cookie:a.cookie,method:'POST',body:{}})).status,403);
     assert.equal((await call('logout',{...a,method:'POST',body:{},origin:'https://evil.test'})).status,403);
