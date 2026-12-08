@@ -17,7 +17,7 @@ El CRM usa Kanban con nueve etapas, en este orden: pendiente de conseguir contac
 
 ## Equipos y agenda
 
-Identidad exacta: **marca + categoría + nombre completo del equipo**. Se normalizan mayúsculas y espacios; no se fusionan coincidencias parciales ni se deducen alias. Juvenil y sénior del mismo club cuentan como equipos distintos, conforme a la aclaración del usuario. La liga no crea un equipo diferente.
+Identidad exacta: para RFFM se usa **marca + categoría + temporada + ID federativo del equipo**. También se conserva el alias por nombre completo para respetar reservas manuales anteriores. Se normalizan mayúsculas y espacios; no se fusionan coincidencias parciales ni se deducen alias. Juvenil y sénior del mismo club cuentan como equipos distintos, conforme a la aclaración del usuario. La liga no crea un equipo diferente.
 
 - Verde: ninguno visto.
 - Naranja: uno visto; solo se puede observar y seleccionar jugadores del otro.
@@ -25,7 +25,17 @@ Identidad exacta: **marca + categoría + nombre completo del equipo**. Se normal
 - Una reserva activa impide que otro partido vuelva a reservar el mismo equipo. Liberar una elección libera sus equipos; la cancelación por Antonio hace lo mismo.
 - Solo el envío de un informe completo convierte reservas en observaciones. Una rectificación de asistencia exige motivo, queda auditada, libera esa observación y cambia el cálculo mensual.
 
-No hay agenda real cargada todavía. Fuente solicitada: RFFM, fútbol 11, todas las divisiones y grupos cadete/juvenil masculino salvo División de Honor y Nacional juvenil; United femenino juvenil y sénior en Primera, Preferente y Autonómica. Excluir equipos concretos HUNDRA consultando RFHF, sin confundir categorías ni equipos A/B. La sincronización está en estudio; no inferir calendarios ni añadir partidos reales de ejemplo.
+La agenda se sincroniza con la fuente oficial: RFFM, fútbol 11, todas las divisiones y grupos cadete/juvenil masculino salvo División de Honor y Nacional juvenil; United femenino juvenil y sénior en Primera, Preferente y Autonómica. Excluir equipos concretos HUNDRA consultando RFHF, sin confundir categorías ni equipos A/B. El catálogo se descubre en la página pública de resultados, cada competición enumera sus grupos mediante el filtro oficial y se consulta su calendario. Se cargan los próximos 14 días y se vuelven a comprobar los encuentros ya registrados, incluidos los trasladados fuera de esa ventana. No se adivinan IDs ni fechas.
+
+La tarea se ejecuta en el servicio CRM existente, al iniciar si procede y cada seis horas. Antonio puede solicitar una actualización desde Agenda; permite adelantarla cada 15 minutos, respetando siempre las pausas exigidas por la fuente. No requiere cron externo ni otro servicio de pago. Solo una sincronización puede ejecutarse a la vez. Ante 403/429 se respeta Retry-After (al menos una hora); ante errores se mantienen los últimos datos válidos. La UI muestra progreso, última actualización y fallos parciales. Los datos con más de 36 horas sin verificar impiden nuevas reservas y envío de informes hasta actualizar.
+
+Las exclusiones se consultan en el registro público RFHF y su registro verificado compacto de la misma revisión y temporada. Solo se guardan IDs de equipos, sin nombres ni fichas de jugadores de la cartera. Se respetan bajas y cambios pendientes, sin reutilizar el equipo anterior ni unir nombres parecidos. Las participaciones adicionales verificadas en RFHF también excluyen esos equipos. Si ambos rivales están excluidos, el encuentro no es seleccionable; si solo lo está uno, se puede observar únicamente al rival disponible. La UI identifica qué equipos están excluidos.
+
+Si cambia un encuentro sin reservas ni informes, se actualiza por ID, sin duplicarlo. Si ya hay reserva o borrador, un cambio de horario/campo queda pendiente de Antonio; al confirmarlo se comprueba el máximo mensual y los borradores conservan notas pero exigen revisión nueva. Nunca se trasladan selecciones a otros equipos ni se reescriben informes enviados o sus comisiones. Un encuentro ausente solo se marca no disponible tras recibir correctamente su calendario completo; un fallo de red no equivale a cancelación.
+
+La localidad se consulta en la ficha oficial del campo y se cruza exactamente con la lista de municipios. No se deduce del club ni de su nombre; los desconocidos quedan sin asignar. La caché dura siete días; se limitan a 60 las consultas de campos por pasada, completando la cobertura gradualmente. No se borra una localidad válida por un error temporal. El enriquecimiento de localidad no modifica evidencias de partidos ya vistos.
+
+Tablas añadidas en la migración aditiva: `rffm_matches`, `agenda_exclusions`, `agenda_state`. No se altera ni reimporta el histórico. Búsqueda por equipo/campo/municipio, filtros de fechas y paginación de 30 encuentros evitan un listado inmanejable.
 
 ## Comisiones
 

@@ -153,6 +153,8 @@ test('CRM: scrypt, configuración cerrada en producción y API protegida por ses
     assert.ok(a.cookie.startsWith('scouty_crm_local='));assert.equal(s.get('SELECT COUNT(*) n FROM sessions').n,3);assert.ok(!JSON.stringify(s.all('SELECT * FROM sessions')).includes(a.cookie.split('=')[1]));
     assert.equal((await call('data',b).then(x=>x.json())).leads.length,0);assert.equal((await call(`leads/${s.leads(owner)[0].id}`,b)).status,404);
     assert.equal((await call('users',{...a,method:'POST',body:{}})).status,403);
+    assert.equal((await call('agenda/sync',{...a,method:'POST',body:{}})).status,403);
+    assert.equal((await call('agenda/unknown/accept',{...a,method:'POST',body:{}})).status,403);
     assert.equal((await call(`leads/${s.leads(owner)[0].id}`,{...a,method:'PATCH',body:{stage:'hot'}})).status,403);
     s.importUnited(owner,{sourceId:'http-history',values:[[],[],[],['','','','Histórica de prueba','','','SI']]});
     const historical=s.leads(owner).find(l=>l.origin==='historical');
