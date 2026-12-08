@@ -204,7 +204,7 @@ document.addEventListener('click',async e=>{
   }catch(error){toast(error.message);}
 });
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
-setInterval(async()=>{if(!user||document.hidden)return;if(editor){try{await api('session');}catch{}return;}if(document.querySelector('dialog[open]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))return;try{await refresh(false);if(tab==='commissions')await loadCommission();render();}catch{}},25000);
+setInterval(async()=>{if(!user||document.hidden)return;if(editor){try{await api('session');}catch{}return;}if(document.querySelector('dialog[open],details[open]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))return;try{await refresh(false);if(tab==='commissions')await loadCommission();render();}catch{}},25000);
 async function init(){
   renderLogin();geo=await fetch('./madrid-municipios.json').then(r=>r.ok?r.json():null).catch(()=>null);
   try{const session=await api('session');user=session.user;csrf=session.csrf;today=session.today;commissionMonth=today.slice(0,7);commissionUser=user.id;await refresh();}catch{renderLogin();}
