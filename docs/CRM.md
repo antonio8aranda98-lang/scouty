@@ -1,6 +1,6 @@
 # CRM privado de scouting
 
-Implementación preparada en diciembre de 2026. **No activar producción hasta disponer del servicio persistente, el acceso de Antonio y la URL real.** La demo usa exclusivamente datos ficticios. El histórico real permanece fuera de Git y del directorio público.
+Activado en diciembre de 2026 en https://scouty-crm.onrender.com, con servicio y disco propios, acceso privado e histórico importado. La demo usa exclusivamente datos ficticios. El histórico real permanece fuera de Git y del directorio público.
 
 ## Acceso y recorrido
 
@@ -25,7 +25,7 @@ Identidad exacta: **marca + categoría + nombre completo del equipo**. Se normal
 - Una reserva activa impide que otro partido vuelva a reservar el mismo equipo. Liberar una elección libera sus equipos; la cancelación por Antonio hace lo mismo.
 - Solo el envío de un informe completo convierte reservas en observaciones. Una rectificación de asistencia exige motivo, queda auditada, libera esa observación y cambia el cálculo mensual.
 
-No hay agenda real cargada todavía: Antonio enviará los partidos de ambas marcas. No inferir calendario ni añadir equipos reales de ejemplo.
+No hay agenda real cargada todavía. Fuente solicitada: RFFM, fútbol 11, todas las divisiones y grupos cadete/juvenil masculino salvo División de Honor y Nacional juvenil; United femenino juvenil y sénior en Primera, Preferente y Autonómica. Excluir equipos concretos HUNDRA consultando RFHF, sin confundir categorías ni equipos A/B. La sincronización está en estudio; no inferir calendarios ni añadir partidos reales de ejemplo.
 
 ## Comisiones
 
@@ -38,6 +38,10 @@ Firmas: HUNDRA 100 €, United 150 €, en el mes de la fecha real de firma. Sol
 Fuente confirmada por Antonio: la hoja histórica de United femenino confirmada por Antonio. Reconciliación y recuentos en el directorio privado de importación. Archivo privado: `tmp/crm-import/united-fem-source.json` (ignorado por Git, modo 600).
 
 Cada registro conserva fila, cabeceras, celdas y comentarios originales. Estado interpretado de columnas explícitas y adaptado a las nueve etapas actuales; «AÑO QUE VIENE» se agrupa en Frío conservando el original íntegro; no se usan la columna MES ni la columna I sin cabecera como fecha de firma. No se inventan equipo, categoría, municipio, fecha de observación ni ojeador. Las firmas históricas sin fecha no crean eventos de comisión. El histórico ya trabajado conserva sus estados originales; la etapa de contacto pendiente se aplica a nuevas selecciones de partido.
+
+**Separación por procedencia:** «CRM nuevo» contiene exclusivamente las selecciones generadas desde los informes de partido. «Histórico» es un Kanban separado de consulta, disponible para Antonio. Las fichas históricas no permiten cambios, arrastres, firmas, asignaciones ni rectificaciones; el servidor también rechaza estas operaciones. Se usa `source_key`, no la fecha de importación, para determinar el origen. Inicio y seguimiento diario muestran solo registros nuevos.
+
+Las métricas acumuladas incluyen ambos orígenes por defecto. El selector «Origen de los datos» permite consultar CRM nuevo, Histórico o ambos. Filtrar por mes de observación sigue excluyendo históricos sin fecha. Esta separación no borra filas, no reinicia métricas ni crea comisiones retroactivas.
 
 La importación es idempotente por fuente y fila. Si una fila ya importada cambia, se detiene toda la repetición para revisión, sin sobrescribir el seguimiento de Antonio. No se fusionan personas por nombres similares ni idénticos. Solo el propietario puede importar, desde CLI o `POST /api/import/united` con sesión, origen y CSRF.
 
@@ -55,17 +59,16 @@ npm run crm:owner
 
 Pide usuario, nombre y contraseña dos veces con entrada oculta. Rechaza un segundo administrador y contraseñas como argumentos. No poner contraseñas en chat, comandos, historial o archivos de configuración.
 
-## Activación pendiente
+## Operación y despliegue
 
-Propuesta: nuevo web service `scouty-crm`, Frankfurt, una instancia de 0.5 CPU / 512 MB y disco de 1 GB en `/var/data`. Estimación consultada: 7 USD/mes de cómputo + 0,25 USD/GB/mes, antes de impuestos y extras de consumo. Requiere autorización del gasto recurrente antes de crearlo.
+Servicio existente `scouty-crm`, Frankfurt, una instancia de 0.5 CPU / 512 MB, Node 24 y disco de 1 GB en `/var/data`. Coste autorizado: 7 USD/mes de cómputo + 0,25 USD/GB/mes, antes de impuestos y extras de consumo. Auto deploy desactivado; desplegar manualmente después de las comprobaciones y de integrar el cambio revisado.
 
-1. Publicar el código revisado en una rama; mantener la versión pública actual hasta coordinar el cambio.
-2. Con autorización, crear servicio y disco; `npm ci && npm run build`, inicio `npm run crm:start`, Node 24, `NODE_ENV=production`, `CRM_DATA_DIR=/var/data`, `CRM_ORIGIN` con origen HTTPS real, health `/health`. Auto deploy desactivado durante la preparación.
-3. Generar `CRM_AI_TOKEN` aleatorio y configurarlo en ambos servicios mediante almacenamiento de secretos, sin imprimirlo ni guardarlo en el repo. Desplegar el API público con esa protección, preservando su clave/modelo y su plan.
-4. Antonio crea su cuenta en Render Shell mediante `npm run crm:owner`. Verificar acceso y denegación sin sesión, luego cargar el snapshot privado del histórico y verificar el recuento reconciliado, originales exactos y cero comisiones inventadas.
-5. Configurar `VITE_CRM_URL` en Pages con la URL real. Publicar y comprobar que el editor HUNDRA sigue abierto y que captación lleva al login.
-6. Cargar los partidos reales cuando Antonio los envíe. No publicar el calendario demo.
-7. Probar con dos colaboradores ficticios en un entorno separado: selección, reservas/semáforo, informe, contacto pendiente, visibilidad, estado de Antonio, comisiones y PDF. La prueba de OpenAI real debe usar datos ficticios y una llamada identificada.
+- Build: `npm ci --include=dev && npm run build`.
+- Inicio: `CRM_ORIGIN=${CRM_ORIGIN:-$RENDER_EXTERNAL_URL} npm run crm:start`.
+- `NODE_ENV=production`, `CRM_DATA_DIR=/var/data`, `CRM_ORIGIN` con el origen HTTPS real; health `/health`.
+- Preservar el disco, las cuentas, los secretos y los originales del histórico. Verificar integridad, recuentos y contenido antes/después; nunca reimportar para desplegar un cambio visual.
+- Antes de publicar: `npm test` y `npm run build`, pruebas HTTP de permisos y comprobación visual local con datos ficticios. El despliegue del CRM no requiere redesplegar la IA si esta no cambia.
+- Cargar únicamente calendarios y registros reales verificados. Las pruebas con colaboradores y sus contraseñas pertenecen a un entorno separado. Las pruebas de OpenAI real usan datos ficticios y consumen la API solo cuando se necesitan.
 
 ## Copias y cartografía
 

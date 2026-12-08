@@ -170,6 +170,7 @@ export class CRMStore {
   leads(actor) {
     return this.all(`SELECT l.*,u.name AS scout_name,s.signed_date,s.amount_cents FROM leads l LEFT JOIN users u ON u.id=l.scout_id LEFT JOIN signatures s ON s.lead_id=l.id AND s.voided_at IS NULL ${actor.role==='owner'?'':'WHERE l.scout_id=?'} ORDER BY l.updated_at DESC,l.id`,...(actor.role==='owner'?[]:[actor.id])).map(l=>{
       const raw=l.source_json?JSON.parse(l.source_json):null;delete l.source_json;
+      l.origin=l.source_key?'historical':'new';
       if(actor.role==='owner')l.source=raw;else delete l.owner_notes;
       return l;
     });
@@ -177,6 +178,7 @@ export class CRMStore {
   lead(actor,id) { const l=this.leads(actor).find(l=>l.id===id);if(!l)fail(404,'Lead no encontrado.');return l; }
   updateLead(actor,id,input) {
     owner(actor);const previous=this.lead(actor,id);if(input.revision!==previous.revision)fail(409,'Este lead ha cambiado. Recarga su ficha.');
+    if(previous.origin==='historical')fail(403,'El histórico es solo de consulta.');
     let stage=input.stage ?? previous.stage;if(!Object.hasOwn(STAGES,stage))fail(400,'Estado no válido.');
     if((stage==='signed')!==(previous.stage==='signed'))fail(400,'Registra o rectifica la firma desde su apartado.');
     const scoutId=input.scoutId===undefined?previous.scout_id:input.scoutId||null;
@@ -194,6 +196,7 @@ export class CRMStore {
   }
   signLead(actor,id,input) {
     owner(actor);const lead=this.lead(actor,id);if(input.revision!==lead.revision)fail(409,'Recarga la ficha antes de registrar la firma.');
+    if(lead.origin==='historical')fail(403,'El histórico es solo de consulta.');
     if(!validDate(input.date) || input.date>todayMadrid(this.now()))fail(400,'Indica la fecha real de firma, sin fechas futuras.');
     if(!lead.scout_id)fail(400,'Asigna primero el colaborador responsable para calcular la comisión.');
     if(!lead.contact)fail(400,'Completa primero el contacto del jugador o familia.');
@@ -206,6 +209,7 @@ export class CRMStore {
   }
   voidSignature(actor,id,input) {
     owner(actor);const reason=text(input.reason,1000,true),lead=this.lead(actor,id);if(input.revision!==lead.revision)fail(409,'Recarga la ficha antes de rectificar.');
+    if(lead.origin==='historical')fail(403,'El histórico es solo de consulta.');
     if(lead.stage!=='signed')fail(409,'No hay firma que rectificar.');
     return this.transaction(()=>{
       this.run('UPDATE signatures SET voided_at=?,reason=? WHERE lead_id=? AND voided_at IS NULL',stamp(),reason,id);
