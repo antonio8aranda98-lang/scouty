@@ -1,26 +1,39 @@
 export const BRAND_NAMES={scouting:'HUNDRA captación',united:'United femenino'};
 export const STAGE_NAMES={pending_contact:'Pendiente de conseguir contacto',contacted:'Contactado',replied:'Contesta',met:'Reunido',contract_sent:'Contrato enviado',cold:'Frío',warm:'Templado',hot:'Caliente',signed:'Firmado'};
 export const isHistorical=lead=>lead.origin==='historical' || Boolean(lead.source_key);
+export const UNKNOWN_MUNICIPALITY='__unknown';
 export function filteredData(data,filters={}){
-  const accepts=(item,date)=>!['brand','league','category','municipality'].some(k=>filters[k] && item[k]!==filters[k]) && (!filters.month || date?.slice(0,7)===filters.month);
+  const accepts=(item,date)=>!['brand','league','category'].some(k=>filters[k] && item[k]!==filters[k]) && (!filters.municipality || (filters.municipality===UNKNOWN_MUNICIPALITY?!item.municipality:item.municipality===filters.municipality)) && (!filters.month || date?.slice(0,7)===filters.month);
   return{leads:data.leads.filter(l=>accepts(l,l.observed_date) && (!filters.origin || (filters.origin==='historical')===isHistorical(l))),matches:filters.origin==='historical'?[]:data.matches.filter(m=>accepts(m,m.date))};
 }
+export function agendaView(data,filters,{mode='upcoming',role='collaborator',today,from='',to='',query=''}={}){
+  const contextual=filteredData(data,{...filters,municipality:'',origin:'new'}).matches.filter(m=>{
+    const visible=mode==='mine'?m.my_state==='planned'&&!m.cancelled:mode==='seen'?(role==='owner'?m.watched_count>0:m.my_state==='watched'):!m.cancelled&&m.date>=today;
+    return visible&&(!from||m.date>=from)&&(!to||m.date<=to)&&(!query||`${m.home} ${m.away} ${m.venue} ${m.municipality}`.toLocaleLowerCase('es').includes(query.toLocaleLowerCase('es')));
+  }).sort((a,b)=>mode==='seen'?b.date.localeCompare(a.date):a.date.localeCompare(b.date)||a.time.localeCompare(b.time));
+  const groups=new Map();for(const m of contextual)if(m.municipality)groups.set(m.municipality,(groups.get(m.municipality)||0)+1);
+  return{matches:filteredData({leads:[],matches:contextual},{municipality:filters.municipality}).matches,municipalities:[...groups].map(([name,fixtures])=>({name,fixtures})).sort((a,b)=>b.fixtures-a.fixtures||a.name.localeCompare(b.name,'es')),unknown:contextual.filter(m=>!m.municipality).length,total:contextual.length};
+}
+export function leadTotals(leads){const pending=leads.filter(l=>l.stage==='pending_contact').length;return{total:leads.length,pending,active:leads.length-pending,signed:leads.filter(l=>l.stage==='signed').length};}
 export function groupedMetrics(leads,matches,key,role){
-  const groups=new Map();const get=name=>{name ||= 'Sin indicar';if(!groups.has(name))groups.set(name,{name,leads:0,signed:0,watched:0});return groups.get(name);};
-  for(const l of leads){if(l.stage==='pending_contact')continue;const g=get(l[key]);g.leads++;if(l.stage==='signed')g.signed++;}
+  const groups=new Map();const get=name=>{name ||= 'Sin indicar';if(!groups.has(name))groups.set(name,{name,total:0,pending:0,leads:0,signed:0,watched:0});return groups.get(name);};
+  for(const l of leads){const g=get(l[key]);g.total++;if(l.stage==='pending_contact'){g.pending++;continue;}g.leads++;if(l.stage==='signed')g.signed++;}
   for(const m of matches){if(role==='owner'?m.watched_count>0:m.my_state==='watched')get(m[key]).watched++;}
   return[...groups.values()].map(g=>({...g,conversion:g.leads?g.signed/g.leads*100:0})).sort((a,b)=>b.signed-a.signed || b.leads-a.leads || a.name.localeCompare(b.name,'es'));
 }
-export function madridSVG(geo,metrics,metric='leads',selected=''){
+export function madridSVG(geo,metrics,metric='leads',selected='',{context='metrics'}={}){
   const escape=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const coordinate=(point)=>[point[0]*Math.cos(40.4*Math.PI/180),-point[1]];
   const polygons=g=>g?.type==='Polygon'?[g.coordinates]:g?.type==='MultiPolygon'?g.coordinates:[];
   const points=geo.features.flatMap(f=>polygons(f.geometry).flat(2)).map(coordinate);
   const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),minX=Math.min(...xs),minY=Math.min(...ys),scale=Math.min(580/(Math.max(...xs)-minX),500/(Math.max(...ys)-minY));
   const counts=new Map(metrics.map(g=>[g.name,g])),maximum=Math.max(1,...metrics.filter(g=>g.name!=='Sin indicar').map(g=>g[metric]));
-  return `<svg viewBox="0 0 620 540" class="madrid-map" role="group" aria-label="Mapa de municipios de Madrid. Selecciona un municipio para filtrar los leads.">${geo.features.map(f=>{
+  const agenda=context==='agenda';
+  return `<svg viewBox="0 0 620 540" class="madrid-map" role="group" aria-label="Mapa de municipios de Madrid. Selecciona un municipio para filtrar ${agenda?'los partidos':'los leads'}." data-map-context="${agenda?'agenda':'metrics'}">${geo.features.map(f=>{
     const name=f.properties.NAMEUNIT,g=counts.get(name),value=g?.[metric] || 0;
     const path=polygons(f.geometry).flatMap(poly=>poly.map(ring=>ring.map((point,i)=>{const [x,y]=coordinate(point);return`${i?'L':'M'}${((x-minX)*scale+20).toFixed(1)},${((y-minY)*scale+20).toFixed(1)}`;}).join(' ')+'Z')).join(' ');
-    return `<path d="${path}" fill="${value?`hsl(165 52% ${82-48*value/maximum}%)`:'#e8edf0'}" class="${selected===name?'map-selected':''}" stroke="#fff" stroke-width=".7" tabindex="0" role="button" data-municipality="${escape(name)}" aria-label="${escape(name)}: ${g?.leads||0} leads, ${g?.signed||0} firmas"><title>${escape(name)} · ${g?.leads||0} leads · ${g?.signed||0} firmas · ${g?.watched||0} partidos vistos</title></path>`;
+    if(f.properties.selectable===false)return `<path d="${path}" fill="#e8edf0" stroke="#fff" stroke-width=".7"><title>${escape(name)}</title></path>`;
+    const description=agenda?`${g?.fixtures||0} partidos`:`${g?.total||0} leads en total, ${g?.leads||0} en seguimiento, ${g?.signed||0} firmas`;
+    return `<path d="${path}" fill="${value?`hsl(165 52% ${82-48*value/maximum}%)`:'#e8edf0'}" class="${selected===name?'map-selected':''}" stroke="#fff" stroke-width=".7" tabindex="0" role="button" data-map-context="${agenda?'agenda':'metrics'}" data-municipality="${escape(name)}" aria-pressed="${selected===name}" aria-label="${escape(name)}: ${escape(description)}"><title>${escape(name)} · ${escape(description)}</title></path>`;
   }).join('')}</svg>`;
 }
