@@ -4,13 +4,13 @@ Scouty mantiene los informes individuales de nuestros jugadores HUNDRA y un áre
 
 ## Elegir un partido
 
-En Agenda puedes combinar marca, categoría, liga, fechas y búsqueda por equipo o campo. El mapa de Madrid y el listado de municipios filtran los encuentros al pulsar una zona. El color muestra cuántos partidos hay con los filtros elegidos; permite comparar municipios sin perder la selección de categoría y liga.
+En Disponibles se abre el fin de semana actual y puedes pasar al siguiente con el selector o las flechas. Cada jornada agrupa su semana completa, incluidos los encuentros adelantados entre semana. El mapa y la lista muestran únicamente la jornada elegida. Puedes combinar marca, categoría, liga y búsqueda por equipo o campo. El mapa de Madrid y el listado de municipios filtran los encuentros al pulsar una zona. El color muestra cuántos partidos hay con los filtros elegidos; permite comparar municipios sin perder la selección de categoría y liga.
 
-Los encuentros sin localidad confirmada siguen disponibles en la lista general y en «Municipio por confirmar». Limpiar filtros restablece municipio, fechas, búsqueda y página. Los filtros de Agenda se conservan separados de los del CRM y las métricas.
+Los encuentros sin localidad confirmada siguen disponibles en la lista general y en «Municipio por confirmar». Limpiar filtros restablece municipio, fin de semana actual, búsqueda y página. Los filtros de Agenda se conservan separados de los del CRM y las métricas.
 
 Los colores de los encuentros indican si ambos equipos están pendientes de observar, si queda uno o si ambos han sido vistos. Las tarjetas identifican los equipos de la cartera HUNDRA que no se pueden seleccionar; si queda un rival apto, se puede observar únicamente a ese rival. Una reserva de otro ojeador evita duplicar la observación.
 
-La agenda enlaza a los partidos oficiales de la RFFM y muestra el estado de su actualización. Los cambios de fecha en encuentros reservados requieren revisión de Antonio antes de continuar.
+La agenda enlaza a los partidos oficiales de la RFFM y muestra los grupos comprobados y la cobertura de municipios. Un calendario comprobado y un municipio confirmado son datos distintos: los partidos sin ubicación se indican expresamente para que el mapa no parezca completo antes de estarlo. Los cambios de fecha en encuentros reservados requieren revisión de Antonio antes de continuar.
 
 ## Enviar el informe
 

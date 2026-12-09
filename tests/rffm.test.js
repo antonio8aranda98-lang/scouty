@@ -83,7 +83,7 @@ test('Agenda: antigüedad y errores 429 bloquean nuevas reservas, respetan Retry
   const {s,owner,scout}=setup();try{
     const id=imported(s,owner);s.run("UPDATE rffm_matches SET checked_at='2026-12-01T10:00:00Z'");assert.throws(()=>s.claim(scout,id),/actualizarse/);
     let calls=0;const sync=new RFFMSync(s,{now,requestGap:0,pause:async()=>{},fetchImpl:async()=>{calls++;return new Response('',{status:429,headers:{'Retry-After':'7200'}});}});
-    await sync.run(owner);assert.equal(sync.status().retryAt,'2026-12-08T21:00:00.000Z');assert.equal(sync.status().running,false);await sync.run(owner);assert.equal(calls,1);assert.equal(s.get('SELECT COUNT(*) n FROM matches').n,1);
+    await sync.run(owner);assert.equal(sync.status().retryAt,'2026-12-08T21:00:00.000Z');assert.equal(sync.status().running,false);await sync.run(owner);await sync.run(owner,{repairLocations:true});assert.equal(calls,1);assert.equal(s.get('SELECT COUNT(*) n FROM matches').n,1);
   }finally{s.close();}
 });
 
@@ -122,5 +122,29 @@ test('Agenda: enriquecer municipio no bloquea reservas ni altera un partido ya v
   const id=imported(s,owner,fixture({municipality:''}));s.claim(scout,id);s.openReport(scout,id);
   imported(s,owner,fixture({municipality:'Madrid'}));assert.equal(s.match(id).needs_review,0);assert.equal(s.match(id).municipality,'Madrid');
   completed(s,scout,id);imported(s,owner,fixture({municipality:''}));assert.equal(s.match(id).municipality,'Madrid');assert.equal(s.match(id).needs_review,0);assert.equal(s.commissions(scout,'2026-12').baseCents,2500);
+ }finally{s.close();}
+});
+
+test('Agenda: localiza todos los campos, también los que superaban el antiguo límite de 60 consultas',async()=>{
+ const {s,owner}=setup();s.municipalities.add('Móstoles');
+ const competitions=['PRIMERA JUVENIL','PRIMERA CADETE','PRIMERA FEMENINO JUVENIL','PRIMERA FÚTBOL FEMENINO'].map((nombre,i)=>({codigo:String(100+i),nombre,codigo_tipo_juego:'1',tipo_competicion:'2'}));
+ const props=p=>new Response(`<script id="__NEXT_DATA__">${JSON.stringify({props:{pageProps:p}})}</script>`);let fieldCalls=0;
+ const fake=async url=>{
+  const u=new URL(url);
+  if(u.hostname==='rfhf-control-antonio.opalescentpaper1.chatgpt.site')return Response.json({schema_version:1,initialized:true,revision:1,season:'2026-2027',players:[]});
+  if(u.hostname==='raw.githubusercontent.com')return Response.json({verified_on:'2026-12-08',registry_revision:1,season:'2026-2027',players:[]});
+  if(u.pathname.endsWith('resultados-y-jornadas'))return props({season:{cod_temporada:'22',nombre:'2026-2027'},competitions});
+  if(u.pathname==='/api/groups')return Response.json([{codigo:String(Number(u.searchParams.get('competicion'))+100),nombre:'Grupo 1'}]);
+  if(u.pathname.startsWith('/campo/')){fieldCalls++;return props({field:{localidad:'Móstoles'}});}
+  if(u.pathname.endsWith('/calendario')){
+   const comp=competitions.find(c=>c.codigo===u.searchParams.get('competicion'));
+   return props({calendar:{temporada:'2026-2027',competicion:comp.nombre,grupo:'Grupo 1',rounds:[{equipos:Array.from({length:16},(_,i)=>({codacta:String(Number(comp.codigo)*1000+i),codigo_equipo_local:String(Number(comp.codigo)*1000+i+1),codigo_equipo_visitante:String(Number(comp.codigo)*1000+i+101),equipo_local:`Local ${i}`,equipo_visitante:`Rival ${i}`,fecha:'12-12-2026',hora:'18:00',campo:`Campo ${comp.codigo}-${i}`,codigo_campo:String(Number(comp.codigo)*100+i)}))}]}});
+  }
+  throw new Error('URL inesperada');
+ };
+ try{
+  const sync=new RFFMSync(s,{now,requestGap:0,pause:async()=>{},fetchImpl:fake});await sync.run(owner);
+  assert.equal(fieldCalls,64);assert.equal(s.get("SELECT COUNT(*) n FROM matches WHERE municipality='Móstoles'").n,64);assert.equal(sync.status().locationsUnconfirmed,0);assert.equal(sync.status().locationsTotal,64);assert.equal(sync.status().to,'2026-12-20');
+  s.setAgendaState('status',{...sync.status(),retryAt:null});await sync.run(owner);assert.equal(fieldCalls,64,'La segunda pasada reutiliza las localidades verificadas');
  }finally{s.close();}
 });

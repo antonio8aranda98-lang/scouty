@@ -1,3 +1,4 @@
+import {shiftDate} from './calendar.js';
 export const BRAND_NAMES={scouting:'HUNDRA captación',united:'United femenino'};
 export const STAGE_NAMES={pending_contact:'Pendiente de conseguir contacto',contacted:'Contactado',replied:'Contesta',met:'Reunido',contract_sent:'Contrato enviado',cold:'Frío',warm:'Templado',hot:'Caliente',signed:'Firmado'};
 export const isHistorical=lead=>lead.origin==='historical' || Boolean(lead.source_key);
@@ -6,10 +7,10 @@ export function filteredData(data,filters={}){
   const accepts=(item,date)=>!['brand','league','category'].some(k=>filters[k] && item[k]!==filters[k]) && (!filters.municipality || (filters.municipality===UNKNOWN_MUNICIPALITY?!item.municipality:item.municipality===filters.municipality)) && (!filters.month || date?.slice(0,7)===filters.month);
   return{leads:data.leads.filter(l=>accepts(l,l.observed_date) && (!filters.origin || (filters.origin==='historical')===isHistorical(l))),matches:filters.origin==='historical'?[]:data.matches.filter(m=>accepts(m,m.date))};
 }
-export function agendaView(data,filters,{mode='upcoming',role='collaborator',today,from='',to='',query=''}={}){
+export function agendaView(data,filters,{mode='upcoming',role='collaborator',today,from='',to='',weekStart='',query=''}={}){
   const contextual=filteredData(data,{...filters,municipality:'',origin:'new'}).matches.filter(m=>{
     const visible=mode==='mine'?m.my_state==='planned'&&!m.cancelled:mode==='seen'?(role==='owner'?m.watched_count>0:m.my_state==='watched'):!m.cancelled&&m.date>=today;
-    return visible&&(!from||m.date>=from)&&(!to||m.date<=to)&&(!query||`${m.home} ${m.away} ${m.venue} ${m.municipality}`.toLocaleLowerCase('es').includes(query.toLocaleLowerCase('es')));
+    return visible&&(mode!=='upcoming'||!weekStart||(m.date>=weekStart&&m.date<=shiftDate(weekStart,6)))&&(!from||m.date>=from)&&(!to||m.date<=to)&&(!query||`${m.home} ${m.away} ${m.venue} ${m.municipality}`.toLocaleLowerCase('es').includes(query.toLocaleLowerCase('es')));
   }).sort((a,b)=>mode==='seen'?b.date.localeCompare(a.date):a.date.localeCompare(b.date)||a.time.localeCompare(b.time));
   const groups=new Map();for(const m of contextual)if(m.municipality)groups.set(m.municipality,(groups.get(m.municipality)||0)+1);
   return{matches:filteredData({leads:[],matches:contextual},{municipality:filters.municipality}).matches,municipalities:[...groups].map(([name,fixtures])=>({name,fixtures})).sort((a,b)=>b.fixtures-a.fixtures||a.name.localeCompare(b.name,'es')),unknown:contextual.filter(m=>!m.municipality).length,total:contextual.length};
