@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {agendaView,filteredData,leadTotals,groupedMetrics,madridSVG,UNKNOWN_MUNICIPALITY} from '../src/crm/analytics.js';
+const game=(id,extra={})=>({id,brand:'scouting',category:'Juvenil',league:'Primera · Grupo 1',municipality:'Madrid',home:'Local A',away:'Rival B',venue:'Campo',date:'2026-12-12',time:'12:00',cancelled:0,my_state:null,watched_count:0,...extra});
+const options={today:'2026-12-09',role:'collaborator'};
+test('Agenda: municipio se combina con marca, categoría, liga, fechas y búsqueda sin ocultar otros municipios en el mapa',()=>{
+  const data={leads:[],matches:[game('madrid'),game('alcobendas',{municipality:'Alcobendas'}),game('cadete',{category:'Cadete'}),game('otra-liga',{league:'Preferente · Grupo 2'}),game('united',{brand:'united'}),game('tarde',{date:'2026-12-20'}),game('cancelado',{cancelled:1}),game('pasado',{date:'2026-12-06'})]};
+  const view=agendaView(data,{brand:'scouting',category:'Juvenil',league:'Primera · Grupo 1',municipality:'Madrid'},{...options,from:'2026-12-11',to:'2026-12-13',query:'Local'});
+  assert.deepEqual(view.matches.map(m=>m.id),['madrid']);assert.equal(view.total,2);assert.equal(view.municipalities.find(g=>g.name==='Alcobendas').fixtures,1);assert.equal(view.unknown,0);
+  const other=agendaView(data,{brand:'united',municipality:'Madrid'},options);assert.deepEqual(other.matches.map(m=>m.id),['united']);
+});
+test('Agenda: los partidos sin municipio permanecen accesibles y las vistas de reservas/vistos respetan al colaborador',()=>{
+  const data={leads:[],matches:[game('unknown',{municipality:''}),game('madrid'),game('mine',{my_state:'planned'}),game('watched',{my_state:'watched',date:'2026-12-06',watched_count:1}),game('other-watched',{date:'2026-12-07',watched_count:1})]};
+  const all=agendaView(data,{},options);assert.equal(all.unknown,1);assert.equal(all.matches.length,3);
+  assert.deepEqual(agendaView(data,{municipality:UNKNOWN_MUNICIPALITY},options).matches.map(m=>m.id),['unknown']);
+  assert.equal(agendaView(data,{municipality:UNKNOWN_MUNICIPALITY},options).total,3);
+  assert.deepEqual(agendaView(data,{}, {...options,mode:'mine'}).matches.map(m=>m.id),['mine']);
+  assert.deepEqual(agendaView(data,{}, {...options,mode:'seen'}).matches.map(m=>m.id),['watched']);
+  assert.deepEqual(agendaView(data,{}, {...options,mode:'seen',role:'owner'}).matches.map(m=>m.id),['other-watched','watched']);
+});
+test('Histórico: el total cuenta 338 fichas, desglosa 227 en seguimiento y 111 pendientes, conservando el denominador de conversión',()=>{
+  const leads=Array.from({length:338},(_,i)=>({origin:'historical',brand:'united',stage:i<111?'pending_contact':i<138?'signed':'replied',municipality:'',observed_date:''}));
+  assert.deepEqual(leadTotals(leads),{total:338,pending:111,active:227,signed:27});
+  const rows=groupedMetrics(leads,[],'municipality','owner');assert.equal(rows.length,1);assert.equal(rows[0].total,338);assert.equal(rows[0].leads,227);assert.equal(rows[0].pending,111);assert.equal(rows[0].conversion,27/227*100);
+  const filtered=filteredData({leads:[...leads,{origin:'new',brand:'scouting',stage:'pending_contact',municipality:'Madrid',observed_date:'2026-12-12'}],matches:[]},{origin:'historical'});
+  assert.equal(leadTotals(filtered.leads).total,338);assert.equal(filteredData({leads,matches:[]},{month:'2026-12'}).leads.length,0);
+});
+test('Mapa: la agenda anuncia partidos y selección, conserva el contexto de métricas y no muestra valores inexistentes',()=>{
+  const geo=JSON.parse(readFileSync(new URL('../public/madrid-municipios.json',import.meta.url)));
+  const html=madridSVG(geo,[{name:'Madrid',fixtures:3}],'fixtures','Madrid',{context:'agenda'});
+  assert.ok(html.includes('filtrar los partidos'));assert.ok(html.includes('data-map-context="agenda"'));assert.ok(html.includes('data-municipality="Madrid" aria-pressed="true"'));assert.ok(html.includes('Madrid: 3 partidos'));assert.ok(!html.includes('NaN'));
+  const metrics=madridSVG(geo,[{name:'Madrid',total:3,leads:2,signed:1}]);assert.ok(metrics.includes('filtrar los leads'));assert.ok(metrics.includes('3 leads en total, 2 en seguimiento, 1 firmas'));
+});

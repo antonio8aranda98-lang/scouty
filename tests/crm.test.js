@@ -77,7 +77,7 @@ test('CRM: sin contacto se conserva pendiente y no entra en métricas activas; a
     const m=match(s,owner),r=report(s,alice,m,{contact:''});s.publish(alice,r.id,{revision:r.revision});let lead=s.leads(owner)[0];
     assert.equal(lead.stage,'pending_contact');assert.equal(s.commissions(alice,'2026-12').totalCents,2500);
     assert.throws(()=>s.signLead(owner,lead.id,{revision:1,date:'2026-12-07'}),/contacto/);
-    assert.equal(groupedMetrics([lead],[],'municipality','owner').length,0);
+    const metrics=groupedMetrics([lead],[],'municipality','owner');assert.equal(metrics[0].total,1);assert.equal(metrics[0].pending,1);assert.equal(metrics[0].leads,0);assert.equal(metrics[0].conversion,0);
     lead=s.updateLead(owner,lead.id,{revision:1,stage:'hot'});assert.equal(lead.stage,'pending_contact');
     lead=s.updateLead(owner,lead.id,{revision:2,contact:'familia@example.test'});assert.equal(lead.stage,'contacted');assert.equal(s.leads(alice)[0].contact,'familia@example.test');
   }finally{s.close();}
