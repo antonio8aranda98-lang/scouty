@@ -1,4 +1,6 @@
 import { todayMadrid, validDate } from './domain.js';
+import {upcomingWeekends} from '../../src/crm/calendar.js';
+const LOCATION_VERSION=2;
 
 export const RFFM='https://www.rffm.es';
 export const RFHF_VERIFIED='https://raw.githubusercontent.com/antonio8aranda98-lang/rfhf-agenda/main/data/roster.json';
@@ -103,18 +105,18 @@ export class RFFMSync {
     try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>5000000){await reader.cancel();throw new Error('Respuesta de la fuente demasiado grande.');}chunks.push(value);}}finally{reader.releaseLock();}
     const body=Buffer.concat(chunks).toString('utf8');return json?JSON.parse(body):nextProps(body);
   }
-  async run(actor,{manual=false}={}){
+  async run(actor,{manual=false,repairLocations=false}={}){
     if(this.running)return this.status();
-    const status=this.status();if((status.sourceRetryAt&&new Date(status.sourceRetryAt)>this.now())||(manual&&new Date(status.manualRetryAt)>this.now())||(!manual&&status.retryAt&&new Date(status.retryAt)>this.now()))return status;
-    this.running=true;const startedAt=this.now().toISOString();this.setStatus({startedAt,phase:'Consultando categorías y cartera',error:'',errors:0,processed:0,totalGroups:0,added:0,updated:0,review:0,undated:0});
+    const status=this.status();if((status.sourceRetryAt&&new Date(status.sourceRetryAt)>this.now())||(manual&&new Date(status.manualRetryAt)>this.now())||(!manual&&!repairLocations&&status.retryAt&&new Date(status.retryAt)>this.now()))return status;
+    this.running=true;const startedAt=this.now().toISOString();this.setStatus({startedAt,phase:'Consultando categorías y cartera',locationVersion:LOCATION_VERSION,error:'',errors:0,processed:0,totalGroups:0,added:0,updated:0,review:0,undated:0});
     try{
       const catalog=catalogFromProps(await this.read(`${RFFM}/competicion/resultados-y-jornadas`));
       const registry=await this.read(RFHF,true),feed=await this.read(RFHF_VERIFIED,true);
       const exclusions=registryExclusions(registry,catalog.season,catalog.seasonId,feed);
       this.store.replaceAgendaExclusions(exclusions,this.now().toISOString());
       this.setStatus({season:catalog.season,exclusionTeams:exclusions.teams.length,unresolvedTeams:exclusions.unresolved});
-      let venueRequests=0;
-      const from=todayMadrid(this.now()),to=addDays(from,13),counts={added:0,updated:0,review:0,errors:0,processed:0,totalGroups:0,undated:0};
+      let venueRequests=0,venueErrors=0;
+      const from=todayMadrid(this.now()),to=upcomingWeekends(from)[1].end,counts={added:0,updated:0,review:0,errors:0,processed:0,totalGroups:0,undated:0};
       let complete=true;
       const competitions=catalog.competitions.slice().sort((a,b)=>(a.brand==='united'?0:1)-(b.brand==='united'?0:1));
       for(const competition of competitions){
@@ -130,9 +132,9 @@ export class RFFMSync {
             for(const fixture of parsed.fixtures){
               if(!fixture.fieldId)continue;
               let field=this.store.agendaState(`field:${fixture.fieldId}`);
-              if((!field||this.now()-new Date(field.checkedAt)>(field.failed?3600000:7*86400000))&&venueRequests<60){
+              if((!field||this.now()-new Date(field.checkedAt)>(field.failed?3600000:7*86400000))){
                 venueRequests++;
-                try{const p=await this.read(`${RFFM}/campo/${fixture.fieldId}`);field={locality:p.field?.localidad??'',checkedAt:this.now().toISOString()};this.store.setAgendaState(`field:${fixture.fieldId}`,field);}catch(e){if(e.stopSource)throw e;field={locality:field?.locality??'',failed:true,checkedAt:this.now().toISOString()};this.store.setAgendaState(`field:${fixture.fieldId}`,field);}
+                try{const p=await this.read(`${RFFM}/campo/${fixture.fieldId}`);field={locality:p.field?.localidad??'',checkedAt:this.now().toISOString()};this.store.setAgendaState(`field:${fixture.fieldId}`,field);}catch(e){if(e.stopSource)throw e;venueErrors++;field={locality:field?.locality??'',failed:true,checkedAt:this.now().toISOString()};this.store.setAgendaState(`field:${fixture.fieldId}`,field);}
               }
               fixture.municipality=[...this.store.municipalities].find(name=>normalize(name)===normalize(field?.locality))??'';
               if(!fixture.municipality){const old=this.store.get('SELECT m.venue,m.municipality FROM matches m JOIN rffm_matches x ON x.match_id=m.id WHERE x.source_key=?',fixture.sourceKey);if(old?.venue===fixture.venue)fixture.municipality=old.municipality;}
@@ -143,12 +145,13 @@ export class RFFMSync {
           }catch(e){if(e.stopSource||this.stopping)throw e;counts.errors++;complete=false;}
         }
       }
-      this.setStatus({...counts,phase:complete?'Agenda actualizada':'Actualización parcial · conservamos los últimos datos válidos',season:catalog.season,from,to,exclusionTeams:exclusions.teams.length,unresolvedTeams:exclusions.unresolved,attemptedAt:this.now().toISOString(),venueRequests,...(complete?{completedAt:this.now().toISOString()}:{}),error:complete?'':'Algunos grupos no se han podido actualizar.',retryAt:new Date(this.now().getTime()+(complete?6:1)*3600000).toISOString()});
+      const locations=this.store.get("SELECT COUNT(*) total,SUM(CASE WHEN municipality='' THEN 1 ELSE 0 END) unlocated FROM matches WHERE cancelled=0 AND date>=? AND date<=?",from,to);
+      this.setStatus({...counts,locationsTotal:locations.total,locationsUnconfirmed:locations.unlocated||0,venueErrors,phase:complete?'Agenda actualizada':'Actualización parcial · conservamos los últimos datos válidos',season:catalog.season,from,to,exclusionTeams:exclusions.teams.length,unresolvedTeams:exclusions.unresolved,attemptedAt:this.now().toISOString(),venueRequests,...(complete?{completedAt:this.now().toISOString()}:{}),error:complete?'':'Algunos grupos no se han podido actualizar.',retryAt:new Date(this.now().getTime()+(complete&&!venueErrors?6:1)*3600000).toISOString()});
       this.store.audit(actor,'agenda.sync','rffm',{processed:counts.processed,errors:counts.errors,added:counts.added,updated:counts.updated,review:counts.review});
     }catch(error){const retry=this.status().sourceRetryAt;this.setStatus({retryAt:retry&&new Date(retry)>this.now()?retry:new Date(this.now().getTime()+3600000).toISOString(),phase:'Conservamos la última agenda',attemptedAt:this.now().toISOString(),error:error.message?.slice(0,240)||'No se ha podido actualizar la agenda.'});}
     finally{this.running=false;}
     return this.status();
   }
-  start(){const tick=()=>{if(this.stopping||this.running)return;const actor=this.store.get("SELECT id,role FROM users WHERE role='owner' AND active=1");if(!actor)return;const status=this.status();if(!status.retryAt||new Date(status.retryAt)<=this.now())void this.run(actor);};this.timer=setInterval(tick,60000);this.timer.unref();tick();}
+  start(){const tick=()=>{if(this.stopping||this.running)return;const actor=this.store.get("SELECT id,role FROM users WHERE role='owner' AND active=1");if(!actor)return;const status=this.status();const repairLocations=status.locationVersion!==LOCATION_VERSION;if(repairLocations||!status.retryAt||new Date(status.retryAt)<=this.now())void this.run(actor,{repairLocations});};this.timer=setInterval(tick,60000);this.timer.unref();tick();}
   stop(){this.stopping=true;clearInterval(this.timer);}
 }

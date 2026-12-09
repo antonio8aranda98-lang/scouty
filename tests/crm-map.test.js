@@ -32,3 +32,9 @@ test('Mapa: la agenda anuncia partidos y selección, conserva el contexto de mé
   assert.ok(html.includes('filtrar los partidos'));assert.ok(html.includes('data-map-context="agenda"'));assert.ok(html.includes('data-municipality="Madrid" aria-pressed="true"'));assert.ok(html.includes('Madrid: 3 partidos'));assert.ok(!html.includes('NaN'));
   const metrics=madridSVG(geo,[{name:'Madrid',total:3,leads:2,signed:1}]);assert.ok(metrics.includes('filtrar los leads'));assert.ok(metrics.includes('3 leads en total, 2 en seguimiento, 1 firmas'));
 });
+
+test('Agenda: cada fin de semana mantiene su mapa y lista dentro de una única jornada semanal',()=>{
+  const data={leads:[],matches:[game('adelantado',{date:'2026-12-10'}),game('primero',{date:'2026-12-12'}),game('segundo',{date:'2026-12-19',municipality:'Alcobendas'}),game('fuera',{date:'2026-12-22'})]};
+  const first=agendaView(data,{}, {...options,weekStart:'2026-12-07'});assert.deepEqual(first.matches.map(m=>m.id),['adelantado','primero']);assert.equal(first.total,2);assert.equal(first.municipalities.length,1);
+  const second=agendaView(data,{}, {...options,weekStart:'2026-12-14'});assert.deepEqual(second.matches.map(m=>m.id),['segundo']);assert.equal(second.municipalities[0].name,'Alcobendas');
+});
