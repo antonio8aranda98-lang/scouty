@@ -12,6 +12,10 @@ Los colores de los encuentros indican si ambos equipos están pendientes de obse
 
 La agenda enlaza a los partidos oficiales de la RFFM y muestra los grupos comprobados y la cobertura de municipios. Un calendario comprobado y un municipio confirmado son datos distintos: los partidos sin ubicación se indican expresamente para que el mapa no parezca completo antes de estarlo. Los cambios de fecha en encuentros reservados requieren revisión de Antonio antes de continuar.
 
+## Supervisar al equipo
+
+En el inicio de Antonio, «Partidos elegidos por los ojeadores» muestra quién ha reservado cada encuentro, fecha, campo y estado del informe. Se actualiza automáticamente y permite filtrar pendientes o enviados. Los partidos pasados sin informe permanecen visibles; los enviados se muestran desde el lunes de la semana actual. Las reservas liberadas o los partidos cancelados desaparecen del panel. Esta información de todo el equipo solo está disponible para Antonio. Su cuenta se dedica a supervisar y gestionar el CRM: no reserva partidos ni registra informes de ojeador.
+
 ## Enviar el informe
 
 El ojeador elige un partido, anota el resultado y añade sus seleccionados. De cada perfil registra nombre o dorsal, equipo, contacto del jugador o familia y una valoración breve de lo observado. Puede pegar notas juntas, redactarlas con IA, corregir el texto y revisarlo antes de enviar y descargar el PDF.

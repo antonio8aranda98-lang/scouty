@@ -139,11 +139,31 @@ test('CRM: métricas separan desconocidos, pendientes y periodos, mapa escapa et
   const groups=groupedMetrics(sample.leads,[],'municipality','owner');assert.equal(groups.find(x=>x.name==='Madrid').leads,1);assert.equal(groups.find(x=>x.name==='Sin indicar').signed,1);
   const geo=JSON.parse(readFileSync(new URL('../public/madrid-municipios.json',import.meta.url)));assert.ok(geo.features.length>=179);const svg=madridSVG(geo,groups);assert.ok(svg.includes('data-municipality="Madrid"'));assert.ok(!svg.includes('NaN'));
 });
+test('CRM: Antonio supervisa las reservas de todos los ojeadores y conserva informes pendientes de semanas anteriores',()=>{
+  const {s,owner,alice,bob}=setup();try{
+    const oldPending=match(s,owner,{home:'Pendiente antiguo',date:'2026-11-29'});s.claim(alice,oldPending.id);s.openReport(alice,oldPending.id);
+    const upcoming=match(s,owner,{home:'Próximo de Bruno',date:'2026-12-12'});s.claim(bob,upcoming.id);
+    const released=match(s,owner,{home:'Reserva liberada',date:'2026-12-12'});s.claim(alice,released.id);s.leave(alice,released.id);
+    const cancelled=match(s,owner,{home:'Partido cancelado',date:'2026-12-12'});s.claim(bob,cancelled.id);s.cancelMatch(owner,cancelled.id,{reason:'Cancelado en la fuente'});
+    const own=match(s,owner,{home:'Observación personal de Antonio',date:'2026-12-12'});assert.throws(()=>s.claim(owner,own.id),/Solo los ojeadores/);assert.throws(()=>s.openReport(owner,own.id),/Solo los ojeadores/);
+    const recent=match(s,owner,{home:'Informe de esta semana',date:'2026-12-07'}),r=report(s,alice,recent);s.publish(alice,r.id,{revision:r.revision});
+    const previous=match(s,owner,{home:'Informe de la semana pasada',date:'2026-12-06'}),p=report(s,bob,previous);s.publish(bob,p.id,{revision:p.revision});
+    let rows=s.teamSelections(owner);
+    assert.deepEqual(rows.map(x=>x.match_id),[oldPending.id,recent.id,upcoming.id]);
+    assert.equal(rows[0].scout_name,'Alicia');assert.equal(rows[0].draft_started,1);assert.equal(rows[1].state,'watched');assert.equal(rows[2].scout_id,bob.id);
+    assert.ok(rows.every(x=>!('password_hash' in x)&&!('draft' in x)&&!('contact' in x)));
+    assert.throws(()=>s.teamSelections(alice),/Solo Antonio/);assert.throws(()=>s.teamSelections(bob),/Solo Antonio/);
+    s.leave(bob,upcoming.id);assert.ok(!s.teamSelections(owner).some(x=>x.match_id===upcoming.id));
+    s.updateUser(owner,alice.id,{active:false});assert.equal(s.teamSelections(owner)[0].scout_active,0);
+    assert.equal(s.commissions(alice,'2026-11').baseCents,0);
+  }finally{s.close();}
+});
 test('CRM: scrypt, configuración cerrada en producción y API protegida por sesión, CSRF y permisos',async()=>{
   const password='Clave solo de pruebas 2026!',hash=await hashPassword(password);assert.equal(await verifyPassword(password,hash),true);assert.equal(await verifyPassword('incorrecta',hash),false);
   assert.throws(()=>configFromEnv({NODE_ENV:'production'}),/CRM_ORIGIN/);assert.throws(()=>configFromEnv({NODE_ENV:'production',CRM_ORIGIN:'https://example.test'}),/CRM_DATA_DIR/);
   const {s,owner,alice,bob}=setup();s.run('UPDATE users SET password_hash=?',hash);
   const m=match(s,owner),r=report(s,alice,m);s.publish(alice,r.id,{revision:r.revision});
+  const planned=match(s,owner,{home:'Próximo de Bruno',date:'2026-12-12'});s.claim(bob,planned.id);
   const config={...configFromEnv({}),origin:'http://127.0.0.1:0'};const {server}=await createCRMApp({config,store:s});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));config.origin=`http://127.0.0.1:${server.address().port}`;
   const call=(path,{method='GET',body,cookie,csrf,origin=config.origin}={})=>fetch(`${config.origin}/api/${path}`,{method,headers:{...(method==='GET'?{}:{'Content-Type':'application/json',Origin:origin}),...(cookie?{Cookie:cookie}:{}),...(csrf?{'X-CSRF-Token':csrf}:{})},...(body?{body:JSON.stringify(body)}:{})});
@@ -151,7 +171,12 @@ test('CRM: scrypt, configuración cerrada en producción y API protegida por ses
   try{
     assert.equal((await call('data')).status,401);const a=await login('alicia'),b=await login('bruno'),o=await login('antonio');
     assert.ok(a.cookie.startsWith('scouty_crm_local='));assert.equal(s.get('SELECT COUNT(*) n FROM sessions').n,3);assert.ok(!JSON.stringify(s.all('SELECT * FROM sessions')).includes(a.cookie.split('=')[1]));
-    assert.equal((await call('data',b).then(x=>x.json())).leads.length,0);assert.equal((await call(`leads/${s.leads(owner)[0].id}`,b)).status,404);
+    const bobData=await call('data',b).then(x=>x.json()),aliceData=await call('data',a).then(x=>x.json()),ownerData=await call('data',o).then(x=>x.json());
+    assert.equal(bobData.leads.length,0);assert.ok(!('teamSelections' in bobData));assert.ok(!('teamSelections' in aliceData));
+    assert.equal(ownerData.teamSelections.length,1);assert.equal(ownerData.teamSelections[0].match_id,planned.id);assert.equal(ownerData.teamSelections[0].scout_name,'Bruno');
+    assert.equal((await call(`leads/${s.leads(owner)[0].id}`,b)).status,404);
+    assert.equal((await call(`matches/${planned.id}/claim`,{...o,method:'POST',body:{}})).status,403);
+    assert.equal((await call(`matches/${planned.id}/report`,{...o,method:'POST',body:{}})).status,403);
     assert.equal((await call('users',{...a,method:'POST',body:{}})).status,403);
     assert.equal((await call('agenda/sync',{...a,method:'POST',body:{}})).status,403);
     assert.equal((await call('agenda/unknown/accept',{...a,method:'POST',body:{}})).status,403);
