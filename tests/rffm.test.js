@@ -63,7 +63,7 @@ test('Agenda: reprogramación reservada necesita confirmación, invalida revisi�
   const {s,owner,scout}=setup();try{
     const id=imported(s,owner);s.claim(scout,id);const r=s.openReport(scout,id);r.draft.reviewed=true;r.draft.notes.general='Conservar estas notas';s.run('UPDATE reports SET draft=? WHERE id=?',JSON.stringify(r.draft),r.id);
     imported(s,owner,fixture({date:'2027-01-03',time:'17:00'}));let m=s.match(id);
-    assert.equal(m.date,'2026-12-06');assert.equal(m.needs_review,1);assert.throws(()=>s.claim(owner,id),/revisar/);
+    assert.equal(m.date,'2026-12-06');assert.equal(m.needs_review,1);assert.throws(()=>s.claim(scout,id),/revisar/);
     assert.throws(()=>s.applyAgendaChange(scout,id,{revision:m.revision,checkedAt:m.source_checked_at}),/Solo Antonio/);
     s.applyAgendaChange(owner,id,{revision:m.revision,checkedAt:m.source_checked_at});assert.equal(s.match(id).date,'2027-01-03');assert.equal(s.report(scout,r.id).draft.notes.general,'Conservar estas notas');assert.equal(s.report(scout,r.id).draft.reviewed,false);assert.equal(s.report(scout,r.id).draft.data.date,'2027-01-03');
     for(let i=0;i<12;i++){const f=s.createMatch(owner,{brand:'united',date:'2027-02-07',category:'Juvenil',home:`Otro ${i}`,away:`Rival ${i}`});s.claim(scout,f.id);}

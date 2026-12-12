@@ -12,6 +12,7 @@ export function text(value, max = 250, required = false) {
   return value.trim();
 }
 export function owner(actor) { if (actor?.role !== 'owner') fail(403, 'Solo Antonio puede realizar esta acción.'); }
+export function scout(actor) { if (actor?.role !== 'collaborator') fail(403, 'Solo los ojeadores pueden elegir partidos y registrar informes. Antonio supervisa al equipo.'); }
 export function monthKey(value) { if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value || '')) fail(400, 'Mes no válido.'); return value; }
 export function matchInput(input) {
   if (!input || !BRANDS.includes(input.brand) || !validDate(input.date)) fail(400, 'Indica marca y fecha válida del partido.');

@@ -2,8 +2,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, chmodSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { BRANDS, STAGES, fail, text, owner, publicUser, matchInput, validDate, todayMadrid, monthKey, commissionSummary, teamName, teamKey, teamKeys } from './domain.js';
+import { BRANDS, STAGES, fail, text, owner, scout, publicUser, matchInput, validDate, todayMadrid, monthKey, commissionSummary, teamName, teamKey, teamKeys } from './domain.js';
 import { emptyMatchDraft, restoreMatchDraft, validateMatch, validateMatchReport } from '../../src/match-model.js';
+import {mondayOf} from '../../src/crm/calendar.js';
 
 import { initAgenda, agendaColumns, agendaState, setAgendaState, replaceExclusions, excludedTeams, assertAgendaReady, importAgendaGroup, applyAgendaChange } from './agenda-store.js';
 
@@ -93,12 +94,26 @@ export class CRMStore {
       return{...m,source_stale:stale,excluded_teams:excluded,home_seen:home?.state==='watched',away_seen:away?.state==='watched',availability:seen===2?'red':seen===1?'orange':'green',reserved,target_teams:[m.home,m.away].filter(name=>visit(name)?.state!=='watched'&&!excluded.includes(name))};
     });
   }
+  teamSelections(actor) {
+    owner(actor);
+    // Keep outstanding reports visible even after their weekend has passed.
+    // Recent sent reports remain visible so supervision does not lose completed work.
+    return this.all(`SELECT m.id AS match_id,m.brand,m.date,m.time,m.home,m.away,m.league,m.category,m.venue,m.municipality,
+      a.user_id AS scout_id,u.name AS scout_name,u.active AS scout_active,a.state,a.updated_at AS selected_at,
+      CASE WHEN r.id IS NULL THEN 0 ELSE 1 END AS draft_started
+      FROM attendance a JOIN matches m ON m.id=a.match_id JOIN users u ON u.id=a.user_id
+      LEFT JOIN reports r ON r.match_id=a.match_id AND r.user_id=a.user_id
+      WHERE u.role='collaborator' AND a.state!='cancelled' AND m.cancelled=0
+        AND (a.state='planned' OR m.date>=?)
+      ORDER BY m.date,m.time,u.name,m.id`,mondayOf(todayMadrid(this.now())));
+  }
   cancelMatch(actor,id,input) {
     owner(actor);const m=this.match(id);const reason=text(input.reason,1000,true);
     if(this.get("SELECT 1 FROM attendance WHERE match_id=? AND state='watched'",id))fail(409,'Ya tiene observaciones registradas. Rectifica primero las asistencias si son incorrectas.');
     this.transaction(()=>{this.run('UPDATE matches SET cancelled=1,revision=revision+1 WHERE id=?',id);this.run("UPDATE attendance SET state='cancelled',updated_at=? WHERE match_id=?",stamp(),id);this.run("DELETE FROM team_visits WHERE match_id=? AND state='planned'",id);this.audit(actor,'match.cancel',id,{reason});});return{...m,cancelled:1};
   }
   claim(actor,id) {
+    scout(actor);
     return this.transaction(()=>{
       const m=this.match(id);assertAgendaReady(this,m);if(m.cancelled)fail(409,'El partido está cancelado.');
       const previous=this.get('SELECT * FROM attendance WHERE match_id=? AND user_id=?',id,actor.id);
@@ -134,6 +149,7 @@ export class CRMStore {
     this.transaction(()=>{this.run("UPDATE attendance SET state='cancelled',updated_at=? WHERE match_id=? AND user_id=?",stamp(),id,userId);this.run('DELETE FROM team_visits WHERE match_id=? AND user_id=?',id,userId);this.audit(actor,'attendance.rectify',id,{userId,reason});});return{ok:true};
   }
   openReport(actor,matchId) {
+    scout(actor);
     const m=this.match(matchId),a=this.get("SELECT * FROM attendance WHERE match_id=? AND user_id=? AND state!='cancelled'",matchId,actor.id);
     if(!a || m.cancelled)fail(403,'Elige ese partido antes de abrir tu informe.');
     let report=this.get('SELECT * FROM reports WHERE match_id=? AND user_id=?',matchId,actor.id);
@@ -146,6 +162,7 @@ export class CRMStore {
     if(!r || (actor.role!=='owner' && r.user_id!==actor.id))fail(404,'Informe no encontrado.');return{...parse(r),targets:this.all('SELECT team_name FROM team_visits WHERE match_id=? AND user_id=?',r.match_id,r.user_id).map(t=>t.team_name).filter((name,i,all)=>all.indexOf(name)===i)};
   }
   saveReport(actor,id,input) {
+    scout(actor);
     const r=this.report(actor,id);if(r.user_id!==actor.id)fail(403,'El informe pertenece a otro colaborador.');
     if(r.published_at)fail(409,'El informe está incorporado al CRM y se conserva como evidencia.');
     if(input.revision!==r.revision)fail(409,'Hay una versión más reciente. Recarga antes de guardar.');
@@ -166,6 +183,7 @@ export class CRMStore {
     if(!changed.changes)fail(409,'Versión desactualizada.');return this.report(actor,id);
   }
   publish(actor,id,input) {
+    scout(actor);
     return this.transaction(()=>{
       const r=this.report(actor,id);if(r.user_id!==actor.id)fail(403,'El informe pertenece a otro colaborador.');
       if(r.published_at)return{ok:true,alreadyPublished:true};

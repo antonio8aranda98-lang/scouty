@@ -77,7 +77,7 @@ export async function createCRMApp({ config=configFromEnv(), store, fetchImpl=fe
       if(mutation && req.headers['x-csrf-token']!==s.csrf)fail(403,'Recarga el CRM para continuar con una sesión válida.');
       if(path==='/api/session' && method==='GET'){send(res,200,{user:publicUser(actor),csrf:s.csrf,today:todayMadrid(),stages:STAGES});return;}
       if(path==='/api/logout' && method==='POST'){store.run('DELETE FROM sessions WHERE hash=?',s.hash);setCookie(res,'',0);send(res,200,{ok:true});return;}
-      if(path==='/api/data' && method==='GET'){send(res,200,{matches:store.listMatches(actor),leads:store.leads(actor),users:actor.role==='owner'?store.users(actor):[],agenda:agenda.status(),today:todayMadrid()});return;}
+      if(path==='/api/data' && method==='GET'){send(res,200,{matches:store.listMatches(actor),leads:store.leads(actor),users:actor.role==='owner'?store.users(actor):[],...(actor.role==='owner'?{teamSelections:store.teamSelections(actor)}:{}),agenda:agenda.status(),today:todayMadrid()});return;}
       if(path==='/api/agenda/sync' && method==='POST'){owner(actor);await body(req);void agenda.run(actor,{manual:true});send(res,202,agenda.status());return;}
       const agendaMatch=path.match(/^\/api\/agenda\/([^/]+)\/accept$/);
       if(agendaMatch&&method==='POST'){send(res,200,store.applyAgendaChange(actor,agendaMatch[1],await body(req)));return;}
