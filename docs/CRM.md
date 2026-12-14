@@ -24,7 +24,7 @@ Al enviar, los seleccionados aparecen en el CRM y el partido se incorpora al cá
 
 ## Histórico y métricas
 
-El CRM nuevo recoge las selecciones de los informes actuales. El histórico de United se consulta en una sección separada, conservando sus fichas anteriores sin edición.
+El CRM nuevo recoge las selecciones de los informes actuales en dos pestañas separadas: **HUNDRA captación** y **United femenino**. Cada marca muestra su propio Kanban y conserva filtros, búsqueda y vista de seguimiento independientes. Limpiar filtros mantiene la marca seleccionada. Cada ojeador sigue viendo únicamente sus propios leads. El histórico de United se consulta en una sección separada, conservando sus fichas anteriores sin edición.
 
 Las métricas se consultan en dos vistas separadas: **HUNDRA captación** y **United femenino**. Cada marca tiene sus cifras, mapa, categorías y ligas, y conserva sus propios filtros. No hay un total combinado de ambas marcas en este apartado. Limpiar filtros mantiene la marca seleccionada; pulsar el mapa filtra sus métricas por municipio.
 

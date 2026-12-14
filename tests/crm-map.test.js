@@ -1,9 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {agendaView,filteredData,metricsView,leadTotals,groupedMetrics,madridSVG,UNKNOWN_MUNICIPALITY} from '../src/crm/analytics.js';
+import {agendaView,filteredData,metricsView,crmView,leadTotals,groupedMetrics,madridSVG,UNKNOWN_MUNICIPALITY} from '../src/crm/analytics.js';
 const game=(id,extra={})=>({id,brand:'scouting',category:'Juvenil',league:'Primera · Grupo 1',municipality:'Madrid',home:'Local A',away:'Rival B',venue:'Campo',date:'2026-12-12',time:'12:00',cancelled:0,my_state:null,watched_count:0,...extra});
 const options={today:'2026-12-09',role:'collaborator'};
+test('CRM: cada Kanban contiene una sola marca y conserva el histórico de United separado del CRM nuevo',()=>{
+  const base={municipality:'Madrid',category:'Juvenil',league:'Liga compartida',observed_date:'2026-12-12',stage:'hot'};
+  const data={leads:[{...base,id:'hundra',brand:'scouting'},{...base,id:'united',brand:'united'},{...base,id:'history-united',brand:'united',origin:'historical'},{...base,id:'history-hundra',brand:'scouting',origin:'historical'},{...base,id:'unknown',brand:''}],matches:[]};
+  assert.deepEqual(crmView(data,{brand:'scouting'}).leads.map(l=>l.id),['hundra']);
+  assert.deepEqual(crmView(data,{brand:'united'}).leads.map(l=>l.id),['united']);
+  for(const brand of ['scouting','united']){
+    assert.deepEqual(crmView(data,{brand,category:'Juvenil',municipality:'Madrid',month:'2026-12',origin:'historical'}).leads.map(l=>l.id),[brand==='scouting'?'hundra':'united']);
+    assert.deepEqual(crmView(data,{brand},{historical:true}).leads.map(l=>l.id),['history-united']);
+  }
+  for(const brand of ['',undefined,'unknown'])assert.deepEqual(crmView(data,{brand}).leads.map(l=>l.id),['hundra']);
+  assert.equal(crmView(data,{brand:'united',category:'Cadete'}).leads.length,0);
+});
 test('Métricas: nunca combinan marcas, aunque compartan municipio, categoría y liga o se limpien filtros',()=>{
   const base={municipality:'Madrid',category:'Juvenil',league:'Liga compartida',observed_date:'2026-12-12',origin:'new'};
   const data={leads:[{...base,id:'hundra',brand:'scouting',stage:'signed'},{...base,id:'united',brand:'united',stage:'contacted'},{...base,id:'united-historical',brand:'united',origin:'historical',stage:'pending_contact'},{...base,id:'unknown',brand:'',stage:'signed'}],matches:[game('hundra-game',{watched_count:1}),game('united-game',{brand:'united',watched_count:1})]};
