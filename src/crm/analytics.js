@@ -12,6 +12,10 @@ export function metricsView(data,filters={}){
   const brand=['scouting','united'].includes(filters.brand)?filters.brand:'scouting';
   return filteredData(data,{...filters,brand});
 }
+export function crmView(data,filters={}, {historical=false}={}){
+  const brand=historical?'united':['scouting','united'].includes(filters.brand)?filters.brand:'scouting';
+  return filteredData(data,{...filters,brand,origin:historical?'historical':'new'});
+}
 export function agendaView(data,filters,{mode='upcoming',role='collaborator',today,from='',to='',weekStart='',query=''}={}){
   const contextual=filteredData(data,{...filters,municipality:'',origin:'new'}).matches.filter(m=>{
     const visible=mode==='mine'?m.my_state==='planned'&&!m.cancelled:mode==='seen'?(role==='owner'?m.watched_count>0:m.my_state==='watched'):!m.cancelled&&m.date>=today;
