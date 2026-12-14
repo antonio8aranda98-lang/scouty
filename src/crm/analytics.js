@@ -7,6 +7,11 @@ export function filteredData(data,filters={}){
   const accepts=(item,date)=>!['brand','league','category'].some(k=>filters[k] && item[k]!==filters[k]) && (!filters.municipality || (filters.municipality===UNKNOWN_MUNICIPALITY?!item.municipality:item.municipality===filters.municipality)) && (!filters.month || date?.slice(0,7)===filters.month);
   return{leads:data.leads.filter(l=>accepts(l,l.observed_date) && (!filters.origin || (filters.origin==='historical')===isHistorical(l))),matches:filters.origin==='historical'?[]:data.matches.filter(m=>accepts(m,m.date))};
 }
+export function metricsView(data,filters={}){
+  // Metrics always belong to exactly one brand, including after clearing filters.
+  const brand=['scouting','united'].includes(filters.brand)?filters.brand:'scouting';
+  return filteredData(data,{...filters,brand});
+}
 export function agendaView(data,filters,{mode='upcoming',role='collaborator',today,from='',to='',weekStart='',query=''}={}){
   const contextual=filteredData(data,{...filters,municipality:'',origin:'new'}).matches.filter(m=>{
     const visible=mode==='mine'?m.my_state==='planned'&&!m.cancelled:mode==='seen'?(role==='owner'?m.watched_count>0:m.my_state==='watched'):!m.cancelled&&m.date>=today;

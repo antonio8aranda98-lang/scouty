@@ -1,9 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {agendaView,filteredData,leadTotals,groupedMetrics,madridSVG,UNKNOWN_MUNICIPALITY} from '../src/crm/analytics.js';
+import {agendaView,filteredData,metricsView,leadTotals,groupedMetrics,madridSVG,UNKNOWN_MUNICIPALITY} from '../src/crm/analytics.js';
 const game=(id,extra={})=>({id,brand:'scouting',category:'Juvenil',league:'Primera · Grupo 1',municipality:'Madrid',home:'Local A',away:'Rival B',venue:'Campo',date:'2026-12-12',time:'12:00',cancelled:0,my_state:null,watched_count:0,...extra});
 const options={today:'2026-12-09',role:'collaborator'};
+test('Métricas: nunca combinan marcas, aunque compartan municipio, categoría y liga o se limpien filtros',()=>{
+  const base={municipality:'Madrid',category:'Juvenil',league:'Liga compartida',observed_date:'2026-12-12',origin:'new'};
+  const data={leads:[{...base,id:'hundra',brand:'scouting',stage:'signed'},{...base,id:'united',brand:'united',stage:'contacted'},{...base,id:'united-historical',brand:'united',origin:'historical',stage:'pending_contact'},{...base,id:'unknown',brand:'',stage:'signed'}],matches:[game('hundra-game',{watched_count:1}),game('united-game',{brand:'united',watched_count:1})]};
+  const h=metricsView(data,{brand:'scouting'}),u=metricsView(data,{brand:'united'});
+  assert.deepEqual(h.leads.map(l=>l.id),['hundra']);assert.deepEqual(u.leads.map(l=>l.id),['united','united-historical']);
+  assert.deepEqual(h.matches.map(m=>m.id),['hundra-game']);assert.deepEqual(u.matches.map(m=>m.id),['united-game']);
+  assert.equal(groupedMetrics(h.leads,h.matches,'municipality','owner')[0].conversion,100);
+  assert.equal(groupedMetrics(u.leads,u.matches,'municipality','owner')[0].conversion,0);
+  assert.deepEqual(leadTotals(u.leads),{total:2,pending:1,active:1,signed:0});
+  for(const brand of ['scouting','united']){
+    const filtered=metricsView(data,{brand,municipality:'Madrid',category:'Juvenil',league:'Liga compartida',month:'2026-12',origin:'new'});
+    assert.ok(filtered.leads.every(l=>l.brand===brand));assert.equal(filtered.leads.length,1);
+    assert.ok(metricsView(data,{brand}).leads.every(l=>l.brand===brand));
+  }
+  assert.deepEqual(metricsView(data,{brand:'united',origin:'historical'}).leads.map(l=>l.id),['united-historical']);
+  assert.equal(metricsView(data,{brand:'scouting',origin:'historical'}).leads.length,0);
+  for(const brand of ['',undefined,'unknown'])assert.deepEqual(metricsView(data,{brand}).leads.map(l=>l.id),['hundra']);
+});
 test('Agenda: municipio se combina con marca, categoría, liga, fechas y búsqueda sin ocultar otros municipios en el mapa',()=>{
   const data={leads:[],matches:[game('madrid'),game('alcobendas',{municipality:'Alcobendas'}),game('cadete',{category:'Cadete'}),game('otra-liga',{league:'Preferente · Grupo 2'}),game('united',{brand:'united'}),game('tarde',{date:'2026-12-20'}),game('cancelado',{cancelled:1}),game('pasado',{date:'2026-12-06'})]};
   const view=agendaView(data,{brand:'scouting',category:'Juvenil',league:'Primera · Grupo 1',municipality:'Madrid'},{...options,from:'2026-12-11',to:'2026-12-13',query:'Local'});

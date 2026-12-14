@@ -26,6 +26,8 @@ Al enviar, los seleccionados aparecen en el CRM y el partido se incorpora al cá
 
 El CRM nuevo recoge las selecciones de los informes actuales. El histórico de United se consulta en una sección separada, conservando sus fichas anteriores sin edición.
 
+Las métricas se consultan en dos vistas separadas: **HUNDRA captación** y **United femenino**. Cada marca tiene sus cifras, mapa, categorías y ligas, y conserva sus propios filtros. No hay un total combinado de ambas marcas en este apartado. Limpiar filtros mantiene la marca seleccionada; pulsar el mapa filtra sus métricas por municipio.
+
 Las métricas distinguen **Total de leads**, **En seguimiento** y **Pendientes de contacto**. El total incluye todas las etapas y suma seguimiento y pendientes. Las tablas por municipio, categoría y liga muestran el mismo desglose. La conversión se calcula sobre los leads en seguimiento y muestra su denominador; los pendientes están incluidos en el total, pero quedan fuera de esa tasa.
 
 El selector de origen permite consultar CRM nuevo, Histórico o ambos. Filtrar por mes de observación excluye las fichas que no tienen esa fecha. Las ubicaciones desconocidas no se deducen del nombre del equipo ni del jugador. La separación de vistas no cambia registros, firmas ni comisiones.
