@@ -7,6 +7,8 @@ import { brandLogo } from './brands.js';
 import { HEATMAP_LEVELS, HEATMAP_ZONES, normalizeHeatmap, hasHeatmap, nextHeatmapLevel, heatmapHTML } from './heatmap.js';
 import {buildPDF,filename} from './pdf.js';
 import {preparePDFDownload,startPDFDownload} from './pdf-download.js';
+import {printReport,clearReportPrint} from './report-print.js';
+import './report-print.css';
 
 const crmURL = (()=>{try{const u=new URL(import.meta.env.VITE_CRM_URL || '');return u.protocol==='https:' || (import.meta.env.DEV && ['127.0.0.1','localhost'].includes(u.hostname))?u.href:'';}catch{return '';}})();
 const $ = s => document.querySelector(s);
@@ -16,7 +18,7 @@ const icon = name => `<i data-lucide="${name}" aria-hidden="true"></i>`;
 const KEY = 'scouty-drafts-v1';
 let drafts = {}, type = 'hundra', step = 0, errors = [], busy = false, saveTimer, storageFailed = false;
 let aiPhase = 'Conectando…', correctionProposal = null, pendingRemovePlayer = null, pendingGeneration = null;
-let preparedPDF=null;
+let preparedPDF=null,pdfIssue='';
 let matchDrafts = {};
 try {
   const stored = JSON.parse(localStorage.getItem(KEY) || '{}');
@@ -41,6 +43,7 @@ const current = () => globalMode()?matchDrafts[type]:drafts[type];
 const hasReport = () => globalMode()?matchHasReport(current().report):hasNotes(current().report);
 const endpoint = import.meta.env.VITE_AI_ENDPOINT?.trim();
 function save() {
+  clearReportPrint();
   clearPreparedPDF();
   current().date = new Date().toISOString();
   clearTimeout(saveTimer);
@@ -108,10 +111,13 @@ function reviewStep() {
   return `<div class="section-heading"><span class="eyebrow">EL ÚLTIMO VISTAZO</span><h2>Un informe con tu criterio</h2><p>Revisa los datos y el texto. El PDF conservará esta identidad visual.</p></div><div class="review-origin">${icon(['ai','proofread'].includes(current().source) ? 'sparkles' : 'file-pen-line')} ${current().source === 'proofread' ? 'Redacción corregida con IA y aplicada tras tu revisión.' : current().source === 'ai' ? 'Informe redactado con IA. Contrasta cada afirmación con tus notas.' : 'Borrador literal de tus notas, sin redacción con IA.'}</div>${current().stale ? `<div class="warning">Has cambiado las notas. Vuelve al paso anterior y crea un nuevo informe para incorporarlas.</div>` : ''}<div class="report-sheet cv-report report-brand-${type === 'united' ? 'united' : 'hundra'}"><div class="report-top"><div class="report-brand-identity"><div class="report-logo-badge">${brandLogo(type)}</div><strong>${type === 'united' ? 'UNITED<span>SPORTS AGENCY</span>' : 'HUNDRA<span>SPORTS</span>'}</strong></div><span>INFORME DE PARTIDO</span></div><div class="cv-hero"><div><div class="cv-eyebrow">${type==='hundra'?'SEGUIMIENTO HUNDRA SPORTS':type==='scouting'?'CAPTACIÓN HUNDRA SPORTS':'CAPTACIÓN UNITED SPORTS AGENCY'}</div><h3 class="cv-name"><span>${esc(name[0])}</span>${name.length>1?`<span class="name-outline">${esc(name.slice(1).join(' '))}</span>`:''}</h3><div class="cv-match"><span>PARTIDO OBSERVADO</span><strong>${esc(d.match)}</strong><span class="cv-result">RESULTADO <b>${esc(d.result)}</b></span></div></div><div class="report-stats">${['minutes','rating','goals','assists','saves','starter'].map(k=>`<div class="${k==='rating'?'cv-score':''}"><b>${esc(d[k])}${k==='rating'?'<small>/10</small>':''}</b><span>${{minutes:'Minutos',goals:'Goles',assists:'Asistencias',saves:'Paradas',rating:'Nota media',starter:'Participación'}[k]}</span></div>`).join('')}</div></div>${contexts.length?`<div class="cv-context">${contexts.map(f=>`<div><span>${f.label}</span><strong>${esc(d[f.key])}</strong></div>`).join('')}</div>`:''}<div class="report-section cv-overview"><label for="report-general">Lectura del partido</label><textarea id="report-general" data-report="general" maxlength="15000" rows="${Math.max(3,Math.min(10,Math.ceil((current().report.general||'').length/70)))}" placeholder="Sin observaciones generales. Este apartado se omitirá en el PDF.">${esc(current().report.general)}</textarea></div><div class="cv-analysis">${SECTIONS.filter(s=>!['general','conclusion'].includes(s.key)).map(s=>`<div class="report-section"><label for="report-${s.key}">${s.label}</label><textarea id="report-${s.key}" data-report="${s.key}" maxlength="15000" rows="${Math.max(4,Math.min(12,Math.ceil((current().report[s.key]||'').length/38)))}" placeholder="Sin evidencia en las notas. Se omitirá en el PDF.">${esc(current().report[s.key])}</textarea></div>`).join('')}</div>${hasHeatmap(current().heatmap) ? `<section class="report-heatmap"><h4>Mapa de presencia</h4>${heatmapHTML(type,current().heatmap)}<p>Mapa orientativo según mi observación del partido.</p></section>` : ''}<div class="report-section cv-conclusion"><label for="report-conclusion">Conclusión final</label><textarea id="report-conclusion" data-report="conclusion" maxlength="15000" rows="${Math.max(4,Math.min(12,Math.ceil((current().report.conclusion||'').length/70)))}" placeholder="Escribe tu conclusión final o genera un nuevo informe con IA para que la redacte. Si la dejas vacía, se omitirá en el PDF.">${esc(current().report.conclusion)}</textarea></div><div class="cv-report-footer"><strong>${type==='united'?'UNITED SPORTS AGENCY':'HUNDRA SPORTS'}</strong><span>OBSERVACIÓN DE UN PARTIDO · USO AUTORIZADO</span></div></div>${endpoint ? `<div class="proofread-bar">${icon('sparkles')}<div><strong>Corrige también tus cambios</strong><p>La IA revisará la ortografía y la redacción del texto actual, incluidos tus añadidos. Podrás comparar la propuesta antes de aplicarla.</p></div><button type="button" class="secondary" data-action="proofread" ${busy||current().stale||!hasReport()?'disabled':''}>${busy?aiPhase:'Corregir redacción con IA'}</button></div>` : ''}<label class="review-check"><input id="reviewed" type="checkbox" ${current().reviewed?'checked':''}><span>He revisado los datos y el texto. El informe refleja mis observaciones del partido.</span></label><div class="panel-actions"><button class="text-button" data-action="back">Volver a mis notas</button><button class="primary" data-action="pdf" ${!current().reviewed||current().stale||busy?'disabled':''}>${icon('download')} Descargar informe PDF</button></div>`;
 }
 function clearPreparedPDF(){
-  preparedPDF?.release();preparedPDF=null;$('#pdf-ready')?.remove();
+  try{preparedPDF?.release();}catch{}preparedPDF=null;pdfIssue='';$('#pdf-ready')?.remove();$('#pdf-error')?.remove();
 }
 function preparedPDFHTML(){
-  return preparedPDF?`<section class="pdf-ready" id="pdf-ready" aria-label="PDF preparado"><strong>Tu PDF está listo</strong><p>Si la descarga no comienza, ábrelo y usa la opción de guardar o compartir de tu navegador.</p><div><a class="primary" href="${esc(preparedPDF.href)}" download="${esc(preparedPDF.name)}" target="_blank" rel="noopener">Descargar PDF</a><a class="secondary" href="${esc(preparedPDF.href)}" target="_blank" rel="noopener">Abrir PDF</a></div></section>`:'';
+  const ready=preparedPDF?`<section class="pdf-ready" id="pdf-ready" aria-label="PDF preparado"><strong>Tu PDF está listo</strong><p>Si la descarga no comienza, ábrelo y usa la opción de guardar o compartir de tu navegador.</p><div><a class="primary" href="${esc(preparedPDF.href)}" download="${esc(preparedPDF.name)}" target="_blank" rel="noopener">Descargar PDF</a><a class="secondary" href="${esc(preparedPDF.href)}" target="_blank" rel="noopener">Abrir PDF</a></div></section>`:'';
+  const issue=pdfIssue?`<section class="pdf-error" id="pdf-error" role="alert"><strong>No se ha podido preparar la descarga.</strong><p>Tu informe y tus cambios se conservan. Puedes guardarlo con «Guardar mediante impresión», seleccionando «Guardar como PDF» en el menú del navegador.</p><small>Referencia para comunicar el fallo: ${esc(pdfIssue)}</small></section>`:'';
+  const print=!globalMode()?`<div class="print-option"><button class="secondary" data-action="print" ${!current().reviewed||current().stale||busy?'disabled':''}>Guardar mediante impresión</button><p>Alternativa si la descarga falla. Elige «Guardar como PDF» en el menú de impresión. Incluye el texto revisado y el mapa, si lo has marcado.</p></div>`:'';
+  return ready+issue+print;
 }
 function render() {
   const p = progress();
@@ -158,11 +164,11 @@ function bind() {
     const p = progress(); $('#progress-count').textContent = `${p.n}/${p.total}`; $('#progress-bar').style.width = p.percent + '%'; $('#summary-name').textContent = current().data.name || 'El próximo talento tiene nombre.';
   });
   document.querySelectorAll('[data-note]').forEach(el => el.oninput = () => { current().notes = { general: el.value }; const counter = $('#note-count'); if (counter) counter.textContent = `${el.value.length.toLocaleString('es-ES')} / 40.000`; current().stale = true; current().reviewed = false; save(); });
-  document.querySelectorAll('[data-report]').forEach(el => el.oninput = () => { current().report[el.dataset.report] = el.value; current().reviewed = false; $('#reviewed').checked = false; $('[data-action="pdf"]').disabled = true; save(); });
+  document.querySelectorAll('[data-report]').forEach(el => el.oninput = () => { current().report[el.dataset.report] = el.value; current().reviewed = false; $('#reviewed').checked = false; $('[data-action="pdf"]').disabled = true; const print=$('[data-action="print"]');if(print)print.disabled=true;save(); });
   $('#proofread-dialog')?.addEventListener('cancel',()=>{correctionProposal=null;});
   $('#regenerate-match-dialog')?.addEventListener('cancel',()=>{pendingGeneration=null;});
   $('#remove-player-dialog')?.addEventListener('cancel',()=>{pendingRemovePlayer=null;});
-  $('#reviewed')?.addEventListener('change', e => { current().reviewed = e.target.checked; $('[data-action="pdf"]').disabled = !e.target.checked || current().stale || !hasReport(); save(); });
+  $('#reviewed')?.addEventListener('change', e => { current().reviewed = e.target.checked; const disabled=!e.target.checked || current().stale || !hasReport(); $('[data-action="pdf"]').disabled=disabled;const print=$('[data-action="print"]');if(print)print.disabled=disabled;save(); });
   document.querySelectorAll('[data-action]').forEach(el => el.onclick = async () => {
     const a = el.dataset.action;
     if(a==='add-player' && globalMode() && current().players.length<MAX_PLAYERS){current().players.push(newPlayer());current().stale=true;current().reviewed=false;save();render();const i=current().players.length-1;$(`#field-player-${i}-name`)?.focus();}
@@ -174,6 +180,10 @@ function bind() {
     if (a === 'back') move(step - 1);
     if (a === 'draft' || a === 'ai') await makeReport(a === 'ai');
     if (a === 'pdf') await downloadPDF();
+    if (a === 'print' && !globalMode() && current().reviewed && !current().stale && hasReport() && !busy && validData()) {
+      try{printReport($('.report-sheet'),filename(current().data.name));}
+      catch{toast('Este navegador no ha abierto la impresión. Abre Scouty en Safari o Chrome y vuelve a probar; tu borrador se conserva en este navegador.');}
+    }
     if (a === 'proofread') await proofreadReport();
     if (a === 'apply-correction' && correctionProposal) {
       current().report=correctionProposal.after; current().source='proofread'; current().reviewed=false;
@@ -247,21 +257,29 @@ async function proofreadReport() {
 }
 async function downloadPDF() {
   if (!validData() || !current().reviewed || current().stale || !hasReport() || busy) return;
-  const draft = structuredClone(current()), reportType = type;
   clearPreparedPDF();
   busy = true; $('[data-action="pdf"]').disabled = true;
+  let stage='COPIA';
   try {
+    // Drafts contain only JSON data; do not require structuredClone on older mobiles.
+    const draft=JSON.parse(JSON.stringify(current())),reportType=type;
+    stage='GENERAR';
     let doc;
     if(isMatchType(reportType)){const {buildMatchPDF}=await import('./match-pdf.js');doc=buildMatchPDF(reportType,draft);}
     else doc=buildPDF(reportType,draft);
+    stage='ARCHIVO';
     preparedPDF=preparePDFDownload(doc,filename(isMatchType(reportType)?`Captacion-${draft.data.match}`:draft.data.name));
     const started=startPDFDownload(preparedPDF);
     busy=false;render();
     toast(started?'PDF listo. Si no se descarga, pulsa «Abrir PDF».':'Tu PDF está listo. Pulsa «Abrir PDF» para guardarlo desde el visor.');
   } catch(error) {
-    console.warn('Scouty PDF export failed',{name:error?.name||'Error'});
-    toast('No se ha podido preparar el PDF en este navegador. Tu borrador se conserva; vuelve a intentarlo.');
+    const kind=['TypeError','RangeError','SecurityError','NotSupportedError'].includes(error?.name)?error.name:'Error';
+    pdfIssue=`PDF2-${stage}-${kind}`;
+    console.warn('Scouty PDF export failed',{stage,name:kind});
+    busy=false;render();
+    $('#pdf-error')?.scrollIntoView({block:'center',behavior:'smooth'});
+    toast('La descarga ha fallado. Usa «Guardar mediante impresión» para conservar el informe en PDF.');
   }
-  finally { busy = false; $('[data-action="pdf"]').disabled = !current().reviewed || current().stale; }
+  finally { busy = false; const button=$('[data-action="pdf"]');if(button)button.disabled=!current().reviewed || current().stale; }
 }
 render();

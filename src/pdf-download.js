@@ -7,7 +7,7 @@ export function preparePDFDownload(doc, name, {url=globalThis.URL, BlobClass=glo
   return {href,name,release(){if(!released){released=true;url.revokeObjectURL(href);}}};
 }
 
-export function startPDFDownload(file, {document=globalThis.document}={}) {
+export function startPDFDownload(file, {document=globalThis.document,schedule=globalThis.setTimeout}={}) {
   let link;
   try {
     link=document.createElement('a');
@@ -16,5 +16,8 @@ export function startPDFDownload(file, {document=globalThis.document}={}) {
   } catch {
     // The prepared PDF remains available through the visible open/download links.
     return false;
-  } finally { link?.remove(); }
+  } finally {
+    // Keep the anchor alive while mobile browsers hand the file to their downloader.
+    if(link)schedule(()=>link.remove(),1000);
+  }
 }
