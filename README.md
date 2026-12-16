@@ -53,6 +53,8 @@ npm run preview
 
 El PDF se genera en el dispositivo con jsPDF, sin subirlo a un servidor. Usa Bebas Neue para los titulares y tipografía estándar para el cuerpo, con soporte de español y texto occidental; normaliza la puntuación tipográfica y omite caracteres no compatibles, como emojis. No necesita ventana de impresión. Bebas Neue se distribuye bajo SIL Open Font License 1.1, incluida en `public/fonts/OFL.txt`.
 
+En los informes individuales HUNDRA, el generador queda cargado al abrir la aplicación: no requiere descargar módulos al pulsar el botón del PDF. Después de prepararlo aparecen enlaces para descargarlo de nuevo o abrirlo en el visor del navegador. Si se edita el informe, esos enlaces se retiran y hay que revisar y preparar la versión actualizada.
+
 Los informes siguen la estética del CV aportado como referencia: fondo oscuro, nombre destacado con parte del texto delineada, datos en tarjetas y análisis en dos columnas, sin fotografía. HUNDRA utiliza acentos celestes; United combina fondo azul marino y acentos rojos. Los logos originales conservan sus colores y se presentan sobre una placa blanca. La plantilla no copia datos biográficos, contactos, trayectoria, temporadas ni imágenes del CV de referencia. Las cabeceras con logo y los pies se repiten en las páginas necesarias; no se recorta la redacción para forzar una sola página. `src/brand-assets.js` conserva los PNG originales y `src/brands.js` define las paletas.
 
 ## Datos y privacidad
