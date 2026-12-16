@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Scouty · Pruebas de impresión</title></head>
+<body><h1>Pruebas de impresión del informe</h1><button id="run">Ejecutar pruebas</button><pre id="result" role="status">Pendiente</pre>
+<script type="module">
+import {prepareReportPrint,printReport,clearReportPrint} from '../src/report-print.js';
+const result=document.querySelector('#result');
+document.querySelector('#run').onclick=()=>{
+ const fixture=document.createElement('section');
+ fixture.innerHTML='<div class="report-sheet cv-report"><section class="report-section"><label for="draft-body">Lectura</label><textarea id="draft-body">Versión inicial</textarea></section><section class="report-section"><label>Vacío</label><textarea></textarea></section><section class="report-heatmap"><svg aria-label="Mapa"><rect width="20" height="20"/></svg></section></div>';
+ document.body.append(fixture);
+ const sheet=fixture.firstElementChild,field=sheet.querySelector('textarea');
+ const edited='Texto revisado & <img src=x onerror=alert(1)>\n'+ 'Observación con precisión. '.repeat(700)+'FIN DEL TEXTO';
+ field.value=edited;
+ const check=(condition,message)=>{if(!condition)throw Error(message);};
+ try{
+  const copy=prepareReportPrint(sheet);
+  check(copy.querySelector('.print-report-text').textContent===edited,'Se pierde texto revisado o largo');
+  check(!copy.querySelector('textarea'),'Quedan cuadros que recortan texto');
+  check(!copy.querySelector('img'),'El texto se interpreta como HTML');
+  check(copy.querySelectorAll('.report-section').length===1,'Se imprimen apartados vacíos');
+  check(copy.querySelectorAll('.report-heatmap svg').length===1,'Se pierde el mapa');
+  check(field.value===edited&&sheet.querySelectorAll('textarea').length===2,'Se altera el borrador original');
+  copy.remove();
+  let afterPrint,called=0;
+  const fakeWindow={print(){called++;},addEventListener(name,fn){check(name==='afterprint','Evento incorrecto');afterPrint=fn;},removeEventListener(){afterPrint=null;}};
+  const originalTitle=document.title;
+  printReport(sheet,'Informe-prueba.pdf',{window:fakeWindow});
+  check(called===1&&document.title==='Informe-prueba.pdf','No se solicita imprimir');
+  afterPrint();check(!document.querySelector('#print-report')&&document.title===originalTitle,'No se limpia al cerrar impresión');
+  field.value='Nueva revisión';
+  printReport(sheet,'Informe-segundo.pdf',{window:fakeWindow});
+  check(document.querySelector('.print-report-text').textContent==='Nueva revisión','Se conserva una versión antigua');
+  clearReportPrint();check(!document.body.classList.contains('printing-report'),'No se limpia al volver a editar');
+  let failed=false;
+  try{printReport(sheet,'Informe-fallido.pdf',{window:{...fakeWindow,print(){throw Error('Impresión no disponible');}}});}catch{failed=true;}
+  check(failed&&!document.querySelector('#print-report')&&document.title===originalTitle,'Fallo de impresión deja la app alterada');
+  result.textContent='PASS: texto completo de '+edited.length+' caracteres, cambios manuales, escape de HTML, apartados vacíos, mapa, borrador intacto, revisión actual y limpieza tras cerrar o fallar la impresión.';
+ }catch(error){result.textContent='FAIL: '+error.message;}finally{clearReportPrint();document.querySelector('#print-report')?.remove();fixture.remove();}
+};
+</script></body></html>
