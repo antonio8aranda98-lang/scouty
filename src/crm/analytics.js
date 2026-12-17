@@ -24,12 +24,19 @@ export function agendaView(data,filters,{mode='upcoming',role='collaborator',tod
   const groups=new Map();for(const m of contextual)if(m.municipality)groups.set(m.municipality,(groups.get(m.municipality)||0)+1);
   return{matches:filteredData({leads:[],matches:contextual},{municipality:filters.municipality}).matches,municipalities:[...groups].map(([name,fixtures])=>({name,fixtures})).sort((a,b)=>b.fixtures-a.fixtures||a.name.localeCompare(b.name,'es')),unknown:contextual.filter(m=>!m.municipality).length,total:contextual.length};
 }
-export function leadTotals(leads){const pending=leads.filter(l=>l.stage==='pending_contact').length;return{total:leads.length,pending,active:leads.length-pending,signed:leads.filter(l=>l.stage==='signed').length};}
+// Every historical record belongs to its original conversion sample, even when
+// its imported stage is pending contact. New leads enter once contact is obtained.
+const countsForConversion=lead=>isHistorical(lead)||lead.stage!=='pending_contact';
+const conversionRate=(signed,base)=>base?signed/base*100:0;
+export function leadTotals(leads){
+  const pending=leads.filter(l=>l.stage==='pending_contact').length,signed=leads.filter(l=>l.stage==='signed').length,conversionBase=leads.filter(countsForConversion).length;
+  return{total:leads.length,pending,active:leads.length-pending,signed,conversionBase,conversion:conversionRate(signed,conversionBase)};
+}
 export function groupedMetrics(leads,matches,key,role){
-  const groups=new Map();const get=name=>{name ||= 'Sin indicar';if(!groups.has(name))groups.set(name,{name,total:0,pending:0,leads:0,signed:0,watched:0});return groups.get(name);};
-  for(const l of leads){const g=get(l[key]);g.total++;if(l.stage==='pending_contact'){g.pending++;continue;}g.leads++;if(l.stage==='signed')g.signed++;}
+  const groups=new Map();const get=name=>{name ||= 'Sin indicar';if(!groups.has(name))groups.set(name,{name,total:0,pending:0,leads:0,signed:0,watched:0,conversionBase:0});return groups.get(name);};
+  for(const l of leads){const g=get(l[key]);g.total++;if(countsForConversion(l))g.conversionBase++;if(l.stage==='pending_contact'){g.pending++;continue;}g.leads++;if(l.stage==='signed')g.signed++;}
   for(const m of matches){if(role==='owner'?m.watched_count>0:m.my_state==='watched')get(m[key]).watched++;}
-  return[...groups.values()].map(g=>({...g,conversion:g.leads?g.signed/g.leads*100:0})).sort((a,b)=>b.signed-a.signed || b.leads-a.leads || a.name.localeCompare(b.name,'es'));
+  return[...groups.values()].map(g=>({...g,conversion:conversionRate(g.signed,g.conversionBase)})).sort((a,b)=>b.signed-a.signed || b.leads-a.leads || a.name.localeCompare(b.name,'es'));
 }
 export function madridSVG(geo,metrics,metric='leads',selected='',{context='metrics'}={}){
   const escape=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

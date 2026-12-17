@@ -24,7 +24,7 @@ test('Métricas: nunca combinan marcas, aunque compartan municipio, categoría y
   assert.deepEqual(h.matches.map(m=>m.id),['hundra-game']);assert.deepEqual(u.matches.map(m=>m.id),['united-game']);
   assert.equal(groupedMetrics(h.leads,h.matches,'municipality','owner')[0].conversion,100);
   assert.equal(groupedMetrics(u.leads,u.matches,'municipality','owner')[0].conversion,0);
-  assert.deepEqual(leadTotals(u.leads),{total:2,pending:1,active:1,signed:0});
+  assert.deepEqual(leadTotals(u.leads),{total:2,pending:1,active:1,signed:0,conversionBase:2,conversion:0});
   for(const brand of ['scouting','united']){
     const filtered=metricsView(data,{brand,municipality:'Madrid',category:'Juvenil',league:'Liga compartida',month:'2026-12',origin:'new'});
     assert.ok(filtered.leads.every(l=>l.brand===brand));assert.equal(filtered.leads.length,1);
@@ -49,10 +49,10 @@ test('Agenda: los partidos sin municipio permanecen accesibles y las vistas de r
   assert.deepEqual(agendaView(data,{}, {...options,mode:'seen'}).matches.map(m=>m.id),['watched']);
   assert.deepEqual(agendaView(data,{}, {...options,mode:'seen',role:'owner'}).matches.map(m=>m.id),['other-watched','watched']);
 });
-test('Histórico: el total cuenta 338 fichas, desglosa 227 en seguimiento y 111 pendientes, conservando el denominador de conversión',()=>{
+test('Histórico: 27 firmas de 338 fichas usan el total y conservan el desglose de seguimiento y pendientes',()=>{
   const leads=Array.from({length:338},(_,i)=>({origin:'historical',brand:'united',stage:i<111?'pending_contact':i<138?'signed':'replied',municipality:'',observed_date:''}));
-  assert.deepEqual(leadTotals(leads),{total:338,pending:111,active:227,signed:27});
-  const rows=groupedMetrics(leads,[],'municipality','owner');assert.equal(rows.length,1);assert.equal(rows[0].total,338);assert.equal(rows[0].leads,227);assert.equal(rows[0].pending,111);assert.equal(rows[0].conversion,27/227*100);
+  assert.deepEqual(leadTotals(leads),{total:338,pending:111,active:227,signed:27,conversionBase:338,conversion:27/338*100});
+  for(const key of ['municipality','category','league']){const rows=groupedMetrics(leads,[],key,'owner');assert.equal(rows.length,1);assert.equal(rows[0].total,338);assert.equal(rows[0].leads,227);assert.equal(rows[0].pending,111);assert.equal(rows[0].conversionBase,338);assert.equal(rows[0].conversion,27/338*100);assert.equal(rows[0].conversion.toFixed(1),'8.0');}
   const filtered=filteredData({leads:[...leads,{origin:'new',brand:'scouting',stage:'pending_contact',municipality:'Madrid',observed_date:'2026-12-12'}],matches:[]},{origin:'historical'});
   assert.equal(leadTotals(filtered.leads).total,338);assert.equal(filteredData({leads,matches:[]},{month:'2026-12'}).leads.length,0);
 });
@@ -67,4 +67,22 @@ test('Agenda: cada fin de semana mantiene su mapa y lista dentro de una única j
   const data={leads:[],matches:[game('adelantado',{date:'2026-12-10'}),game('primero',{date:'2026-12-12'}),game('segundo',{date:'2026-12-19',municipality:'Alcobendas'}),game('fuera',{date:'2026-12-22'})]};
   const first=agendaView(data,{}, {...options,weekStart:'2026-12-07'});assert.deepEqual(first.matches.map(m=>m.id),['adelantado','primero']);assert.equal(first.total,2);assert.equal(first.municipalities.length,1);
   const second=agendaView(data,{}, {...options,weekStart:'2026-12-14'});assert.deepEqual(second.matches.map(m=>m.id),['segundo']);assert.equal(second.municipalities[0].name,'Alcobendas');
+});
+
+test('Conversión: histórico completo y nuevos en seguimiento comparten criterio al filtrar y agrupar',()=>{
+  const leads=[
+    {brand:'united',origin:'historical',stage:'signed',category:'Juvenil',municipality:'Madrid',league:'Primera'},
+    {brand:'united',source_key:'historic-row',stage:'pending_contact',category:'Juvenil',municipality:'Madrid',league:'Primera'},
+    {brand:'united',origin:'new',stage:'signed',category:'Juvenil',municipality:'Madrid',league:'Primera'},
+    {brand:'united',origin:'new',stage:'pending_contact',category:'Juvenil',municipality:'Madrid',league:'Primera'},
+    {brand:'scouting',origin:'new',stage:'signed',category:'Juvenil',municipality:'Madrid',league:'Primera'},
+  ];
+  for(const [origin,base,signed] of [['historical',2,1],['new',1,1],['',3,2]]){
+    const view=metricsView({leads,matches:[]},{brand:'united',origin,category:'Juvenil',municipality:'Madrid',league:'Primera'});
+    const totals=leadTotals(view.leads);assert.equal(totals.conversionBase,base);assert.equal(totals.signed,signed);assert.equal(totals.conversion,signed/base*100);
+    for(const key of ['category','municipality','league']){const [row]=groupedMetrics(view.leads,[],key,'owner');assert.equal(row.conversionBase,base);assert.equal(row.conversion,totals.conversion);}
+  }
+  assert.equal(leadTotals(leads.slice(0,2).map(l=>({...l,stage:l.stage==='pending_contact'?'contacted':l.stage}))).conversion,50);
+  for(const sample of [[],[leads[3]]]){assert.equal(leadTotals(sample).conversionBase,0);assert.equal(leadTotals(sample).conversion,0);}
+  assert.equal(groupedMetrics([], [{category:'Sin leads',watched_count:1}], 'category','owner')[0].conversion,0);
 });
