@@ -52,3 +52,16 @@ Las consultas se ejecutan en segundo plano, de una en una, respetando las pausas
 Cada colaborador dispone de «Nuevo lead externo» en su CRM nuevo. Debe indicar marca, nombre, fecha de captación, cómo conoció al perfil y una valoración breve. El contacto y el equipo pueden completarse después; sin contacto queda en «Pendiente de conseguir contacto». La ficha aparece en el CRM de Antonio y en el de su creador, identificada como lead externo. Solo Antonio cambia su estado.
 
 Un lead externo no genera asistencia ni base de partido. Si Antonio registra su firma con fecha y contacto, genera el bonus habitual de su marca (100 € HUNDRA o 150 € United) para el colaborador que lo incorporó. La creación admite reintentos sin duplicar la misma solicitud.
+
+## Tipos de colaborador y remuneración
+
+Desde **Equipo → Gestionar**, Antonio puede elegir «Por partido» o «Contratado», introducir el fijo mensual del contratado y seleccionar el mes desde el que se aplican las condiciones.
+
+| Tipo | Base mensual conjunta HUNDRA + United | Bonus HUNDRA | Bonus United | Partidos asignados |
+| --- | --- | --- | --- | --- |
+| Por partido | 25 € por partido con informe enviado, hasta 300 € | 100 € | 150 € | Máximo 12 al mes |
+| Contratado | Fijo mensual editable por colaborador, sin pago por partido | 50 € | 100 € | Sin límite mensual |
+
+El fijo corresponde al mes completo, sin prorrateo por partidos. Las condiciones se guardan por mes: no pueden modificarse meses anteriores y se pueden programar cambios futuros. Un cambio en el mes actual afecta a su base; cada firma ya registrada conserva su importe. Una nueva firma aplica la tarifa correspondiente al tipo de colaborador en el mes de su fecha real. Esto incluye leads externos a partidos.
+
+Los colaboradores existentes siguen como «Por partido» hasta que Antonio cambie su ficha. El contratado ve su tipo y el apartado «Fijo y bonus»; sus partidos se muestran como actividad. Cada colaborador solo puede consultar su propia remuneración; Antonio puede consultar todo el equipo. La primera apertura de una base anterior crea una copia SQLite consistente en `backups` antes de añadir la tabla de condiciones.

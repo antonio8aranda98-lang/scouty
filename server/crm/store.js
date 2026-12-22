@@ -5,12 +5,14 @@ import { randomUUID } from 'node:crypto';
 import { BRANDS, STAGES, fail, text, owner, scout, publicUser, matchInput, validDate, todayMadrid, monthKey, commissionSummary, teamName, teamKey, teamKeys } from './domain.js';
 import { emptyMatchDraft, restoreMatchDraft, validateMatch, validateMatchReport } from '../../src/match-model.js';
 import {mondayOf} from '../../src/crm/calendar.js';
+import {payPlan} from '../../src/crm/pay.js';
 
 import { initAgenda, agendaColumns, agendaState, setAgendaState, replaceExclusions, excludedTeams, assertAgendaReady, importAgendaGroup, applyAgendaChange } from './agenda-store.js';
 
 const schema = `
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT UNIQUE NOT NULL COLLATE NOCASE,name TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('owner','collaborator')),password_hash TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS one_owner ON users(role) WHERE role='owner';
+CREATE TABLE IF NOT EXISTS compensation_terms(user_id TEXT NOT NULL REFERENCES users(id),effective_month TEXT NOT NULL,employment_type TEXT NOT NULL CHECK(employment_type IN ('per_match','contracted')),monthly_fixed_cents INTEGER NOT NULL CHECK(monthly_fixed_cents>=0),created_at TEXT NOT NULL,PRIMARY KEY(user_id,effective_month));
 CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),csrf TEXT NOT NULL,expires_at INTEGER NOT NULL,last_seen INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS login_attempts(key TEXT PRIMARY KEY,failures INTEGER NOT NULL,until_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY,brand TEXT NOT NULL CHECK(brand IN ('scouting','united')),date TEXT NOT NULL,time TEXT NOT NULL,home TEXT NOT NULL,away TEXT NOT NULL,league TEXT NOT NULL,category TEXT NOT NULL,venue TEXT NOT NULL,municipality TEXT NOT NULL,notes TEXT NOT NULL,cancelled INTEGER NOT NULL DEFAULT 0,created_by TEXT NOT NULL REFERENCES users(id),created_at TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 1);
@@ -24,7 +26,7 @@ CREATE TABLE IF NOT EXISTS signatures(id TEXT PRIMARY KEY,lead_id TEXT NOT NULL 
 CREATE UNIQUE INDEX IF NOT EXISTS active_signature ON signatures(lead_id) WHERE voided_at IS NULL;
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,actor_id TEXT REFERENCES users(id),action TEXT NOT NULL,entity_id TEXT NOT NULL,details TEXT NOT NULL,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS imports(source_key TEXT PRIMARY KEY,imported_at TEXT NOT NULL,row_count INTEGER NOT NULL);
-PRAGMA user_version=3;
+PRAGMA user_version=5;
 `;
 const stamp = () => new Date().toISOString();
 const parse = row => row ? { ...row, draft:JSON.parse(row.draft) } : null;
@@ -33,9 +35,9 @@ export class CRMStore {
     if (filename !== ':memory:') mkdirSync(dirname(filename), { recursive:true, mode:0o700 });
     this.db = new DatabaseSync(filename); this.now = now; this.municipalities = new Set(municipalities);
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;');
-    if(filename!==':memory:'&&this.get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='leads'")&&!this.get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='external_leads'")){
+    if(filename!==':memory:'&&this.get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='leads'")&&(!this.get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='external_leads'")||!this.get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='compensation_terms'"))){
       const directory=join(dirname(filename),'backups');mkdirSync(directory,{recursive:true,mode:0o700});
-      const snapshot=join(directory,`${basename(filename)}.before-planning-${Date.now()}.sqlite`);
+      const snapshot=join(directory,`${basename(filename)}.before-compensation-${Date.now()}.sqlite`);
       this.db.prepare('VACUUM INTO ?').run(snapshot);chmodSync(snapshot,0o600);
     }
     this.db.exec(schema);initAgenda(this);
@@ -55,7 +57,33 @@ export class CRMStore {
   audit(actor,action,id,details={}) { this.run('INSERT INTO audit(actor_id,action,entity_id,details,created_at) VALUES(?,?,?,?,?)',actor?.id || null,action,id,JSON.stringify(details),stamp()); }
   user(id) { return this.get('SELECT * FROM users WHERE id=?',id); }
   findUser(username) { return this.get('SELECT * FROM users WHERE username=? COLLATE NOCASE',username); }
-  users(actor) { owner(actor); return this.all('SELECT * FROM users ORDER BY role DESC,name').map(publicUser); }
+  compensationFor(id,month=todayMadrid(this.now()).slice(0,7)) {
+    monthKey(month);
+    const row=this.get('SELECT * FROM compensation_terms WHERE user_id=? AND effective_month<=? ORDER BY effective_month DESC LIMIT 1',id,month);
+    return {...payPlan(row?.employment_type),monthlyFixedCents:row?.monthly_fixed_cents||0,effectiveMonth:row?.effective_month||null};
+  }
+  profile(u,{history=false}={}) {
+    const result=publicUser(u);if(u.role!=='collaborator')return result;
+    result.compensation=this.compensationFor(u.id);
+    if(history)result.compensationHistory=this.all('SELECT effective_month AS effectiveMonth,employment_type AS employmentType,monthly_fixed_cents AS monthlyFixedCents FROM compensation_terms WHERE user_id=? ORDER BY effective_month DESC',u.id);
+    return result;
+  }
+  saveCompensation(actor,id,input) {
+    if(input.employmentType===undefined)return;
+    owner(actor);
+    if(this.user(id)?.role!=='collaborator')fail(400,'Las condiciones corresponden a colaboradores.');
+    const type=input.employmentType,month=input.effectiveMonth||todayMadrid(this.now()).slice(0,7);
+    if(!['per_match','contracted'].includes(type))fail(400,'Selecciona el tipo de colaborador.');
+    monthKey(month);
+    if(month<todayMadrid(this.now()).slice(0,7))fail(400,'Los meses anteriores conservan sus condiciones. Selecciona este mes o uno posterior.');
+    const value=String(input.monthlyFixed??'').trim().replace(',','.');
+    if(type==='contracted'&&!/^\d{1,7}(\.\d{1,2})?$/.test(value))fail(400,'Indica un fijo mensual válido en euros, con un máximo de dos decimales.');
+    const [whole,fraction='']=value.split('.');
+    const cents=type==='contracted'?Number(whole)*100+Number(fraction.padEnd(2,'0')):0;
+    this.run('INSERT INTO compensation_terms VALUES(?,?,?,?,?) ON CONFLICT(user_id,effective_month) DO UPDATE SET employment_type=excluded.employment_type,monthly_fixed_cents=excluded.monthly_fixed_cents,created_at=excluded.created_at',id,month,type,cents,stamp());
+    this.audit(actor,'user.compensation',id,{effectiveMonth:month,employmentType:type,monthlyFixedCents:cents});
+  }
+  users(actor) { owner(actor); return this.all('SELECT * FROM users ORDER BY role DESC,name').map(u=>this.profile(u,{history:true})); }
   addUser(actor,input,passwordHash,{ bootstrap=false }={}) {
     if (!bootstrap) owner(actor);
     const username=text(input.username,60,true).toLowerCase(),name=text(input.name,120,true);
@@ -64,7 +92,8 @@ export class CRMStore {
     return this.transaction(()=>{
       if (this.findUser(username) || (bootstrap && this.get("SELECT id FROM users WHERE role='owner'"))) fail(409,'Ese usuario ya existe o el administrador ya está creado.');
       this.run('INSERT INTO users VALUES(?,?,?,?,?,1,?)',id,username,name,role,passwordHash,stamp());
-      this.audit(actor,'user.create',id,{username,role}); return publicUser(this.user(id));
+      this.saveCompensation(actor,id,input);
+      this.audit(actor,'user.create',id,{username,role}); return this.profile(this.user(id),{history:true});
     });
   }
   updateUser(actor,id,input,passwordHash) {
@@ -72,7 +101,8 @@ export class CRMStore {
     if(user.role==='owner' && input.active===false)fail(400,'No se puede desactivar a Antonio.');
     return this.transaction(()=>{
       this.run('UPDATE users SET name=?,active=?,password_hash=? WHERE id=?',text(input.name ?? user.name,120,true),input.active===undefined?user.active:Number(Boolean(input.active)),passwordHash || user.password_hash,id);
-      this.run('DELETE FROM sessions WHERE user_id=?',id);this.audit(actor,'user.update',id,{passwordReset:Boolean(passwordHash),active:input.active}); return publicUser(this.user(id));
+      this.saveCompensation(actor,id,input);
+      this.run('DELETE FROM sessions WHERE user_id=?',id);this.audit(actor,'user.update',id,{passwordReset:Boolean(passwordHash),active:input.active}); return this.profile(this.user(id),{history:true});
     });
   }
   checkMunicipality(value) { if(value && !this.municipalities.has(value))fail(400,'Selecciona un municipio del listado de Madrid o déjalo sin indicar.'); }
@@ -135,7 +165,7 @@ export class CRMStore {
       if(!targets.length)fail(409,'Los dos equipos ya han sido vistos o pertenecen a la cartera HUNDRA.');
       if(targets.some(t=>t.visits.some(v=>v?.state==='planned')))fail(409,'Uno de los equipos pendientes ya está reservado para otra observación.');
       const count=this.get("SELECT COUNT(*) n FROM attendance a JOIN matches m ON m.id=a.match_id WHERE a.user_id=? AND a.state!='cancelled' AND m.cancelled=0 AND substr(m.date,1,7)=?",member.id,m.date.slice(0,7)).n;
-      if(count>=12)fail(409,'Ese ojeador ya tiene 12 partidos asignados o vistos este mes entre HUNDRA y United.');
+      if(this.compensationFor(member.id,m.date.slice(0,7)).employmentType==='per_match'&&count>=12)fail(409,'Ese ojeador ya tiene 12 partidos asignados o vistos este mes entre HUNDRA y United.');
       for(const t of targets)for(const key of t.keys)this.run("INSERT INTO team_visits VALUES(?,?,?,?,'planned')",key,t.name,id,member.id);
       this.run("INSERT INTO attendance VALUES(?,?,'planned',?) ON CONFLICT(match_id,user_id) DO UPDATE SET state='planned',updated_at=excluded.updated_at",id,member.id,stamp());this.audit(actor,'attendance.assign',id,{scoutId:member.id});return{state:'planned'};
     });
@@ -262,7 +292,7 @@ export class CRMStore {
     if(!lead.contact)fail(400,'Completa primero el contacto del jugador o familia.');
     return this.transaction(()=>{
       if(this.get('SELECT id FROM signatures WHERE lead_id=? AND voided_at IS NULL',id))fail(409,'La firma ya está registrada.');
-      const amount=lead.brand==='united'?15000:10000;
+      const amount=this.compensationFor(lead.scout_id,input.date.slice(0,7)).bonusRates[lead.brand];
       this.run('INSERT INTO signatures(id,lead_id,scout_id,brand,signed_date,amount_cents,created_at) VALUES(?,?,?,?,?,?,?)',randomUUID(),id,lead.scout_id,lead.brand,input.date,amount,stamp());
       this.run("UPDATE leads SET stage='signed',revision=revision+1,updated_at=? WHERE id=?",stamp(),id);this.audit(actor,'lead.sign',id,{date:input.date,amountCents:amount,scoutId:lead.scout_id});return this.lead(actor,id);
     });
@@ -281,7 +311,8 @@ export class CRMStore {
     if(!this.user(id))fail(404,'Usuario no encontrado.');
     const matches=this.all("SELECT m.id,m.home,m.away,m.date,m.brand FROM attendance a JOIN matches m ON m.id=a.match_id WHERE a.user_id=? AND a.state='watched' AND m.cancelled=0 AND substr(m.date,1,7)=? ORDER BY m.date",id,month);
     const signatures=this.all("SELECT s.*,l.name,l.number,l.team FROM signatures s JOIN leads l ON l.id=s.lead_id WHERE s.scout_id=? AND s.voided_at IS NULL AND substr(s.signed_date,1,7)=? ORDER BY s.signed_date",id,month);
-    return{user:publicUser(this.user(id)),month,...commissionSummary({matches,signatures})};
+    const compensation=this.compensationFor(id,month);
+    return{user:this.profile(this.user(id)),month,compensation,...commissionSummary({matches,signatures,compensation})};
   }
   importUnited(actor,source) {
     owner(actor);if(!Array.isArray(source?.values) || !source.sourceId || source.values.length>5000 || source.values.some(r=>!Array.isArray(r)))fail(400,'Fuente histórica no válida.');

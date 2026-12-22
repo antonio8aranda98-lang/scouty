@@ -6,7 +6,7 @@ export function initAgenda(store){store.db.exec(`
   CREATE TABLE IF NOT EXISTS agenda_state(key TEXT PRIMARY KEY,value TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS agenda_exclusions(season TEXT NOT NULL,team_id TEXT NOT NULL,PRIMARY KEY(season,team_id));
   CREATE TABLE IF NOT EXISTS rffm_matches(match_id TEXT PRIMARY KEY REFERENCES matches(id),source_key TEXT UNIQUE NOT NULL,source_url TEXT NOT NULL,season TEXT NOT NULL,competition_id TEXT NOT NULL,group_id TEXT NOT NULL,home_id TEXT NOT NULL,away_id TEXT NOT NULL,checked_at TEXT NOT NULL,available INTEGER NOT NULL DEFAULT 1,needs_review INTEGER NOT NULL DEFAULT 0,change_json TEXT);
-  PRAGMA user_version=4;
+  PRAGMA user_version=5;
 `);}
 export function agendaState(store,key){const row=store.get('SELECT value FROM agenda_state WHERE key=?',key);return row?JSON.parse(row.value):null;}
 export function setAgendaState(store,key,value){store.run('INSERT INTO agenda_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',key,JSON.stringify(value));}
@@ -72,7 +72,7 @@ export function applyAgendaChange(store,actor,id,input){
     if(m.home_id!==f.homeId||m.away_id!==f.awayId||m.category!==f.category||m.brand!==f.brand)fail(409,'Ha cambiado la identidad de los equipos. Cancela este encuentro y revisa la fuente; no se trasladarán selecciones a otros equipos.');
     for(const a of store.all("SELECT user_id FROM attendance WHERE match_id=? AND state='planned'",id)){
       const n=store.get("SELECT COUNT(*) n FROM attendance a JOIN matches m ON m.id=a.match_id WHERE a.user_id=? AND a.state!='cancelled' AND m.cancelled=0 AND m.id!=? AND substr(m.date,1,7)=?",a.user_id,id,f.date.slice(0,7)).n;
-      if(n>=12)fail(409,'El nuevo mes supera el máximo de 12 partidos de un colaborador. Libera primero su reserva.');
+      if(store.compensationFor(a.user_id,f.date.slice(0,7)).employmentType==='per_match'&&n>=12)fail(409,'El nuevo mes supera el máximo de 12 partidos de un colaborador. Libera primero su reserva.');
     }
     updateFixture(store,id,f);
     // A rename keeps the official team identity, while also reserving the new exact-name alias.
