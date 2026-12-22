@@ -4,6 +4,7 @@ import { resolve, extname, isAbsolute, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CRMStore } from './store.js';
 import { RFFMSync } from './rffm.js';
+import {TeamBirthYears} from './team-birth-years.js';
 import { CRMError, fail, owner, publicUser, todayMadrid, STAGES } from './domain.js';
 import { hashPassword, verifyPassword, digest, token, cookie } from './auth.js';
 import { validateMatchPayload } from '../match-ai.js';
@@ -27,7 +28,7 @@ export async function createCRMApp({ config=configFromEnv(), store, fetchImpl=fe
   const geometry=JSON.parse(readFileSync(new URL('../../public/madrid-municipios.json',import.meta.url),'utf8'));
   store ||= new CRMStore(resolve(config.dataDir,'scouty.sqlite'),{municipalities:geometry.features.filter(f=>f.properties.selectable!==false).map(f=>f.properties.NAMEUNIT)});
   const dummy=await hashPassword(token()),cookieName=config.production?'__Host-scouty_crm':'scouty_crm_local';
-  const agenda=new RFFMSync(store);
+  const agenda=new RFFMSync(store),birthYears=new TeamBirthYears(store,agenda);
   let passwordWork=0,aiWork=0;
   const limiterKey=req=>digest((config.production?String(req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',').at(-1).trim():req.socket.remoteAddress)||'unknown');
   const setCookie=(res,value,age=43200)=>res.setHeader('Set-Cookie',`${cookieName}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${config.production?'; Secure':''}`);
@@ -77,7 +78,8 @@ export async function createCRMApp({ config=configFromEnv(), store, fetchImpl=fe
       if(mutation && req.headers['x-csrf-token']!==s.csrf)fail(403,'Recarga el CRM para continuar con una sesión válida.');
       if(path==='/api/session' && method==='GET'){send(res,200,{user:publicUser(actor),csrf:s.csrf,today:todayMadrid(),stages:STAGES});return;}
       if(path==='/api/logout' && method==='POST'){store.run('DELETE FROM sessions WHERE hash=?',s.hash);setCookie(res,'',0);send(res,200,{ok:true});return;}
-      if(path==='/api/data' && method==='GET'){send(res,200,{matches:store.listMatches(actor),leads:store.leads(actor),users:actor.role==='owner'?store.users(actor):[],...(actor.role==='owner'?{teamSelections:store.teamSelections(actor)}:{}),agenda:agenda.status(),today:todayMadrid()});return;}
+      if(path==='/api/data' && method==='GET'){send(res,200,{matches:store.listMatches(actor),leads:store.leads(actor),users:actor.role==='owner'?store.users(actor):[],...(actor.role==='owner'?{teamSelections:store.teamSelections(actor)}:{}),agenda:agenda.status(),teamRosters:birthYears.summaries(),birthYears:birthYears.status(),today:todayMadrid()});return;}
+      if(path==='/api/teams/birth-years' && method==='POST'){const input=await body(req);send(res,202,birthYears.start(actor,input.matchId));return;}
       if(path==='/api/agenda/sync' && method==='POST'){owner(actor);await body(req);void agenda.run(actor,{manual:true});send(res,202,agenda.status());return;}
       const agendaMatch=path.match(/^\/api\/agenda\/([^/]+)\/accept$/);
       if(agendaMatch&&method==='POST'){send(res,200,store.applyAgendaChange(actor,agendaMatch[1],await body(req)));return;}
@@ -93,10 +95,10 @@ export async function createCRMApp({ config=configFromEnv(), store, fetchImpl=fe
         try{send(res,200,store.updateUser(actor,match[1],input,input.password?await hashPassword(input.password):undefined));}finally{passwordWork--;}return;
       }
       if(path==='/api/matches' && method==='POST'){send(res,201,store.createMatch(actor,await body(req)));return;}
-      match=path.match(/^\/api\/matches\/([^/]+)\/(claim|leave|report|cancel)$/);
+      match=path.match(/^\/api\/matches\/([^/]+)\/(claim|leave|assign|unassign|report|cancel)$/);
       if(match && method==='POST'){
         const [,id,action]=match,input=await body(req);
-        const result=action==='claim'?store.claim(actor,id):action==='leave'?store.leave(actor,id):action==='report'?store.openReport(actor,id):store.cancelMatch(actor,id,input);
+        const result=action==='assign'?store.assign(actor,id,input):action==='unassign'?store.unassign(actor,id,input):action==='claim'?store.claim(actor,id):action==='leave'?store.leave(actor,id):action==='report'?store.openReport(actor,id):store.cancelMatch(actor,id,input);
         send(res,200,result);return;
       }
       if(path==='/api/attendance/rectify' && method==='POST'){send(res,200,store.rectifyAttendance(actor,await body(req)));return;}
@@ -117,6 +119,7 @@ export async function createCRMApp({ config=configFromEnv(), store, fetchImpl=fe
           }finally{aiWork--;}return;
         }
       }
+      if(path==='/api/leads/external' && method==='POST'){send(res,201,store.createExternalLead(actor,await body(req)));return;}
       match=path.match(/^\/api\/leads\/([^/]+)(?:\/(sign|void-signature))?$/);
       if(match){const [,id,action]=match;
         if(method==='GET' && !action){send(res,200,store.lead(actor,id));return;}
@@ -133,11 +136,11 @@ export async function createCRMApp({ config=configFromEnv(), store, fetchImpl=fe
     }
   });
   server.requestTimeout=260000;server.headersTimeout=10000;server.keepAliveTimeout=5000;server.maxHeadersCount=40;
-  return{server,store,agenda};
+  return{server,store,agenda,birthYears};
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   const config=configFromEnv(),{server,store,agenda}=await createCRMApp({config});
   if(config.production)agenda.start();
   server.listen(Number(process.env.PORT || 5175),config.production?'0.0.0.0':'127.0.0.1',()=>console.log('Scouty CRM listo. Datos protegidos por sesión.'));
-  const stop=()=>{agenda.stop();server.close(()=>{const finish=()=>{if(agenda.running){setTimeout(finish,100).unref();return;}store.close();process.exit(0);};finish();});setTimeout(()=>process.exit(1),20000).unref();};process.on('SIGTERM',stop);process.on('SIGINT',stop);
+  const stop=()=>{agenda.stop();server.close(()=>{const finish=()=>{if(agenda.running||agenda.birthYearsRunning){setTimeout(finish,100).unref();return;}store.close();process.exit(0);};finish();});setTimeout(()=>process.exit(1),20000).unref();};process.on('SIGTERM',stop);process.on('SIGINT',stop);
 }

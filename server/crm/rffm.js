@@ -106,7 +106,7 @@ export class RFFMSync {
     const body=Buffer.concat(chunks).toString('utf8');return json?JSON.parse(body):nextProps(body);
   }
   async run(actor,{manual=false,repairLocations=false}={}){
-    if(this.running)return this.status();
+    if(this.running||this.birthYearsRunning)return this.status();
     const status=this.status();if((status.sourceRetryAt&&new Date(status.sourceRetryAt)>this.now())||(manual&&new Date(status.manualRetryAt)>this.now())||(!manual&&!repairLocations&&status.retryAt&&new Date(status.retryAt)>this.now()))return status;
     this.running=true;const startedAt=this.now().toISOString();this.setStatus({startedAt,phase:'Consultando categorías y cartera',locationVersion:LOCATION_VERSION,error:'',errors:0,processed:0,totalGroups:0,added:0,updated:0,review:0,undated:0});
     try{
@@ -152,6 +152,6 @@ export class RFFMSync {
     finally{this.running=false;}
     return this.status();
   }
-  start(){const tick=()=>{if(this.stopping||this.running)return;const actor=this.store.get("SELECT id,role FROM users WHERE role='owner' AND active=1");if(!actor)return;const status=this.status();const repairLocations=status.locationVersion!==LOCATION_VERSION;if(repairLocations||!status.retryAt||new Date(status.retryAt)<=this.now())void this.run(actor,{repairLocations});};this.timer=setInterval(tick,60000);this.timer.unref();tick();}
+  start(){const tick=()=>{if(this.stopping||this.running||this.birthYearsRunning)return;const actor=this.store.get("SELECT id,role FROM users WHERE role='owner' AND active=1");if(!actor)return;const status=this.status();const repairLocations=status.locationVersion!==LOCATION_VERSION;if(repairLocations||!status.retryAt||new Date(status.retryAt)<=this.now())void this.run(actor,{repairLocations});};this.timer=setInterval(tick,60000);this.timer.unref();tick();}
   stop(){this.stopping=true;clearInterval(this.timer);}
 }

@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, chmodSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname,join,basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { BRANDS, STAGES, fail, text, owner, scout, publicUser, matchInput, validDate, todayMadrid, monthKey, commissionSummary, teamName, teamKey, teamKeys } from './domain.js';
 import { emptyMatchDraft, restoreMatchDraft, validateMatch, validateMatchReport } from '../../src/match-model.js';
@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS team_visits(team_key TEXT PRIMARY KEY,team_name TEXT 
 CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY,match_id TEXT NOT NULL REFERENCES matches(id),user_id TEXT NOT NULL REFERENCES users(id),draft TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 1,published_at TEXT,updated_at TEXT NOT NULL,UNIQUE(match_id,user_id));
 CREATE TABLE IF NOT EXISTS leads(id TEXT PRIMARY KEY,brand TEXT NOT NULL CHECK(brand IN ('scouting','united')),scout_id TEXT REFERENCES users(id),match_id TEXT REFERENCES matches(id),report_id TEXT REFERENCES reports(id),player_id TEXT,name TEXT NOT NULL,number TEXT NOT NULL DEFAULT '',team TEXT NOT NULL DEFAULT '',league TEXT NOT NULL DEFAULT '',category TEXT NOT NULL DEFAULT '',municipality TEXT NOT NULL DEFAULT '',observed_date TEXT NOT NULL DEFAULT '',summary TEXT NOT NULL DEFAULT '',stage TEXT NOT NULL DEFAULT 'pending_contact',level TEXT NOT NULL DEFAULT '',contact TEXT NOT NULL DEFAULT '',followup_date TEXT NOT NULL DEFAULT '',owner_notes TEXT NOT NULL DEFAULT '',source_key TEXT UNIQUE,source_json TEXT,revision INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,UNIQUE(report_id,player_id));
 CREATE INDEX IF NOT EXISTS leads_scout ON leads(scout_id);
+CREATE TABLE IF NOT EXISTS external_leads(lead_id TEXT PRIMARY KEY REFERENCES leads(id),request_id TEXT UNIQUE NOT NULL,source_description TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS signatures(id TEXT PRIMARY KEY,lead_id TEXT NOT NULL REFERENCES leads(id),scout_id TEXT NOT NULL REFERENCES users(id),brand TEXT NOT NULL,signed_date TEXT NOT NULL,amount_cents INTEGER NOT NULL,voided_at TEXT,reason TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS active_signature ON signatures(lead_id) WHERE voided_at IS NULL;
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,actor_id TEXT REFERENCES users(id),action TEXT NOT NULL,entity_id TEXT NOT NULL,details TEXT NOT NULL,created_at TEXT NOT NULL);
@@ -32,6 +33,11 @@ export class CRMStore {
     if (filename !== ':memory:') mkdirSync(dirname(filename), { recursive:true, mode:0o700 });
     this.db = new DatabaseSync(filename); this.now = now; this.municipalities = new Set(municipalities);
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;');
+    if(filename!==':memory:'&&this.get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='leads'")&&!this.get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='external_leads'")){
+      const directory=join(dirname(filename),'backups');mkdirSync(directory,{recursive:true,mode:0o700});
+      const snapshot=join(directory,`${basename(filename)}.before-planning-${Date.now()}.sqlite`);
+      this.db.prepare('VACUUM INTO ?').run(snapshot);chmodSync(snapshot,0o600);
+    }
     this.db.exec(schema);initAgenda(this);
     this.db.exec("UPDATE leads SET stage='contacted' WHERE stage='selected'; UPDATE leads SET stage='met' WHERE stage='meeting'; UPDATE leads SET stage='cold' WHERE stage IN ('next_year','discarded');");
     if (filename !== ':memory:') chmodSync(filename,0o600);
@@ -92,7 +98,7 @@ export class CRMStore {
       const stale=Boolean(m.source_key&&(!m.source_checked_at||this.now()-new Date(m.source_checked_at)>36*3600000||(m.brand==='scouting'&&(!exclusionCheck||this.now()-new Date(exclusionCheck)>36*3600000))));
       if(actor.role!=='owner')delete m.change_json;
       return{...m,source_stale:stale,excluded_teams:excluded,home_seen:home?.state==='watched',away_seen:away?.state==='watched',availability:seen===2?'red':seen===1?'orange':'green',reserved,target_teams:[m.home,m.away].filter(name=>visit(name)?.state!=='watched'&&!excluded.includes(name))};
-    });
+    }).filter(m=>actor.role==='owner'||m.my_state==='planned'||m.my_state==='watched');
   }
   teamSelections(actor) {
     owner(actor);
@@ -112,32 +118,38 @@ export class CRMStore {
     if(this.get("SELECT 1 FROM attendance WHERE match_id=? AND state='watched'",id))fail(409,'Ya tiene observaciones registradas. Rectifica primero las asistencias si son incorrectas.');
     this.transaction(()=>{this.run('UPDATE matches SET cancelled=1,revision=revision+1 WHERE id=?',id);this.run("UPDATE attendance SET state='cancelled',updated_at=? WHERE match_id=?",stamp(),id);this.run("DELETE FROM team_visits WHERE match_id=? AND state='planned'",id);this.audit(actor,'match.cancel',id,{reason});});return{...m,cancelled:1};
   }
-  claim(actor,id) {
-    scout(actor);
+  claim() { fail(403,'Solo Antonio puede asignar partidos a los ojeadores.'); }
+  leave() { fail(403,'Solo Antonio puede retirar una asignación.'); }
+  assign(actor,id,input) {
+    owner(actor);const member=this.user(text(input.scoutId,80,true));
+    if(!member || member.role!=='collaborator' || !member.active)fail(400,'Selecciona un ojeador activo.');
     return this.transaction(()=>{
       const m=this.match(id);assertAgendaReady(this,m);if(m.cancelled)fail(409,'El partido está cancelado.');
-      const previous=this.get('SELECT * FROM attendance WHERE match_id=? AND user_id=?',id,actor.id);
-      if(previous && previous.state!=='cancelled')return previous;
+      const previous=this.get('SELECT * FROM attendance WHERE match_id=? AND user_id=?',id,member.id);
+      if(previous?.state==='planned')return{state:'planned',scoutId:member.id};
+      if(previous?.state==='watched')fail(409,'Ese informe ya está enviado.');
+      if(this.get("SELECT 1 FROM attendance WHERE match_id=? AND state!='cancelled'",id))fail(409,'El partido ya está asignado. Retira primero su asignación si quieres cambiar el ojeador.');
       const excluded=excludedTeams(this,m);
       const teams=[m.home,m.away].filter(name=>!excluded.includes(name)).map(name=>({name,keys:teamKeys(m,name),visits:teamKeys(m,name).map(key=>this.get('SELECT * FROM team_visits WHERE team_key=?',key))}));
       const targets=teams.filter(t=>!t.visits.some(v=>v?.state==='watched'));
       if(!targets.length)fail(409,'Los dos equipos ya han sido vistos o pertenecen a la cartera HUNDRA.');
       if(targets.some(t=>t.visits.some(v=>v?.state==='planned')))fail(409,'Uno de los equipos pendientes ya está reservado para otra observación.');
-      const count=this.get("SELECT COUNT(*) n FROM attendance a JOIN matches m ON m.id=a.match_id WHERE a.user_id=? AND a.state!='cancelled' AND m.cancelled=0 AND substr(m.date,1,7)=?",actor.id,m.date.slice(0,7)).n;
-      if(count>=12)fail(409,'Ya tienes 12 partidos elegidos o vistos este mes entre HUNDRA y United.');
-      for(const t of targets)for(const key of t.keys)this.run("INSERT INTO team_visits VALUES(?,?,?,?,'planned')",key,t.name,id,actor.id);
-      this.run("INSERT INTO attendance VALUES(?,?,'planned',?) ON CONFLICT(match_id,user_id) DO UPDATE SET state='planned',updated_at=excluded.updated_at",id,actor.id,stamp());this.audit(actor,'attendance.claim',id);return{state:'planned'};
+      const count=this.get("SELECT COUNT(*) n FROM attendance a JOIN matches m ON m.id=a.match_id WHERE a.user_id=? AND a.state!='cancelled' AND m.cancelled=0 AND substr(m.date,1,7)=?",member.id,m.date.slice(0,7)).n;
+      if(count>=12)fail(409,'Ese ojeador ya tiene 12 partidos asignados o vistos este mes entre HUNDRA y United.');
+      for(const t of targets)for(const key of t.keys)this.run("INSERT INTO team_visits VALUES(?,?,?,?,'planned')",key,t.name,id,member.id);
+      this.run("INSERT INTO attendance VALUES(?,?,'planned',?) ON CONFLICT(match_id,user_id) DO UPDATE SET state='planned',updated_at=excluded.updated_at",id,member.id,stamp());this.audit(actor,'attendance.assign',id,{scoutId:member.id});return{state:'planned'};
     });
   }
-  leave(actor,id) {
-    const a=this.get('SELECT * FROM attendance WHERE match_id=? AND user_id=?',id,actor.id);
-    if(a?.state!=='planned')fail(409,'Solo puedes liberar un partido pendiente.');
-    this.transaction(()=>{this.run("UPDATE attendance SET state='cancelled',updated_at=? WHERE match_id=? AND user_id=?",stamp(),id,actor.id);this.run("DELETE FROM team_visits WHERE match_id=? AND user_id=? AND state='planned'",id,actor.id);this.audit(actor,'attendance.leave',id);});return{ok:true};
+  unassign(actor,id,input) {
+    owner(actor);const scoutId=text(input.scoutId,80,true),reason=text(input.reason,1000,true);
+    const a=this.get('SELECT * FROM attendance WHERE match_id=? AND user_id=?',id,scoutId);
+    if(a?.state!=='planned')fail(409,'Solo puedes retirar una asignación pendiente.');
+    this.transaction(()=>{this.run("UPDATE attendance SET state='cancelled',updated_at=? WHERE match_id=? AND user_id=?",stamp(),id,scoutId);this.run("DELETE FROM team_visits WHERE match_id=? AND user_id=? AND state='planned'",id,scoutId);this.audit(actor,'attendance.unassign',id,{scoutId,reason});});return{ok:true};
   }
   markWatched(actor,id) {
-    const m=this.match(id);assertAgendaReady(this,m);const excluded=excludedTeams(this,m);if(this.all('SELECT team_name FROM team_visits WHERE match_id=? AND user_id=?',id,actor.id).some(t=>excluded.includes(t.team_name)))fail(409,'Un equipo seleccionado ahora pertenece a HUNDRA. Libera la reserva y vuelve a elegir solo el rival disponible.');
+    const m=this.match(id);assertAgendaReady(this,m);const excluded=excludedTeams(this,m);if(this.all('SELECT team_name FROM team_visits WHERE match_id=? AND user_id=?',id,actor.id).some(t=>excluded.includes(t.team_name)))fail(409,'Un equipo seleccionado ahora pertenece a HUNDRA. Pide a Antonio que revise la asignación del rival disponible.');
     const a=this.get('SELECT * FROM attendance WHERE match_id=? AND user_id=?',id,actor.id);
-    if(!a || a.state==='cancelled' || m.cancelled)fail(409,'Elige primero el partido en la agenda.');
+    if(!a || a.state==='cancelled' || m.cancelled)fail(409,'Antonio debe asignarte primero este partido.');
     if(m.date>todayMadrid(this.now()))fail(400,'No se puede registrar como visto un partido futuro.');
     if(!this.get('SELECT 1 FROM team_visits WHERE match_id=? AND user_id=?',id,actor.id))fail(409,'El partido no tiene equipos pendientes asignados.');
     this.run("UPDATE team_visits SET state='watched' WHERE match_id=? AND user_id=?",id,actor.id);
@@ -151,7 +163,7 @@ export class CRMStore {
   openReport(actor,matchId) {
     scout(actor);
     const m=this.match(matchId),a=this.get("SELECT * FROM attendance WHERE match_id=? AND user_id=? AND state!='cancelled'",matchId,actor.id);
-    if(!a || m.cancelled)fail(403,'Elige ese partido antes de abrir tu informe.');
+    if(!a || m.cancelled)fail(403,'Antonio debe asignarte este partido antes de abrir el informe.');
     let report=this.get('SELECT * FROM reports WHERE match_id=? AND user_id=?',matchId,actor.id);
     if(!report){const id=randomUUID(),draft=emptyMatchDraft();draft.data={match:`${m.home} vs. ${m.away}`,result:'',league:m.league,category:m.category,date:m.date,venue:m.venue};
       this.run('INSERT INTO reports(id,match_id,user_id,draft,updated_at) VALUES(?,?,?,?,?)',id,matchId,actor.id,JSON.stringify(draft),stamp());report=this.get('SELECT * FROM reports WHERE id=?',id);}
@@ -159,7 +171,7 @@ export class CRMStore {
   }
   report(actor,id) {
     const r=this.get('SELECT r.*,m.brand AS type FROM reports r JOIN matches m ON m.id=r.match_id WHERE r.id=?',id);
-    if(!r || (actor.role!=='owner' && r.user_id!==actor.id))fail(404,'Informe no encontrado.');return{...parse(r),targets:this.all('SELECT team_name FROM team_visits WHERE match_id=? AND user_id=?',r.match_id,r.user_id).map(t=>t.team_name).filter((name,i,all)=>all.indexOf(name)===i)};
+    if(!r || (actor.role!=='owner' && (r.user_id!==actor.id || !this.get("SELECT 1 FROM attendance WHERE match_id=? AND user_id=? AND state!='cancelled'",r.match_id,actor.id))))fail(404,'Informe no encontrado.');return{...parse(r),targets:this.all('SELECT team_name FROM team_visits WHERE match_id=? AND user_id=?',r.match_id,r.user_id).map(t=>t.team_name).filter((name,i,all)=>all.indexOf(name)===i)};
   }
   saveReport(actor,id,input) {
     scout(actor);
@@ -198,8 +210,25 @@ export class CRMStore {
       this.run('UPDATE reports SET published_at=?,revision=revision+1 WHERE id=?',stamp(),id);this.audit(actor,'report.publish',id,{players:d.players.length});return{ok:true};
     });
   }
+  createExternalLead(actor,input) {
+    scout(actor);const requestId=text(input.requestId,80,true);
+    if(!/^[a-zA-Z0-9-]{16,80}$/.test(requestId))fail(400,'Recarga el formulario para crear el lead.');
+    if(!['scouting','united'].includes(input.brand))fail(400,'Selecciona la marca.');
+    const name=text(input.name,120,true),summary=text(input.summary,4000,true),contact=text(input.contact,500),source=text(input.sourceDescription,500,true);
+    const team=text(input.team,120),league=text(input.league,120),category=text(input.category,120),municipality=text(input.municipality,120),observedDate=text(input.date,10,true);
+    if(contact&&contact.length<6)fail(400,'Introduce un teléfono o correo de contacto válido.');
+    if(!validDate(observedDate)||observedDate>todayMadrid(this.now()))fail(400,'Indica cuándo has conseguido el lead, sin fechas futuras.');
+    this.checkMunicipality(municipality);
+    return this.transaction(()=>{
+      const previous=this.get('SELECT l.id,l.scout_id FROM external_leads e JOIN leads l ON l.id=e.lead_id WHERE e.request_id=?',requestId);
+      if(previous){if(previous.scout_id!==actor.id)fail(409,'Recarga el formulario.');return this.lead(actor,previous.id);}
+      const id=randomUUID();
+      this.run('INSERT INTO leads(id,brand,scout_id,name,team,league,category,municipality,observed_date,summary,contact,stage,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id,input.brand,actor.id,name,team,league,category,municipality,observedDate,summary,contact,contact?'contacted':'pending_contact',stamp(),stamp());
+      this.run('INSERT INTO external_leads VALUES(?,?,?)',id,requestId,source);this.audit(actor,'lead.external.create',id,{brand:input.brand});return this.lead(actor,id);
+    });
+  }
   leads(actor) {
-    return this.all(`SELECT l.*,u.name AS scout_name,s.signed_date,s.amount_cents FROM leads l LEFT JOIN users u ON u.id=l.scout_id LEFT JOIN signatures s ON s.lead_id=l.id AND s.voided_at IS NULL ${actor.role==='owner'?'':'WHERE l.scout_id=?'} ORDER BY l.updated_at DESC,l.id`,...(actor.role==='owner'?[]:[actor.id])).map(l=>{
+    return this.all(`SELECT l.*,u.name AS scout_name,s.signed_date,s.amount_cents,e.source_description AS external_source FROM leads l LEFT JOIN external_leads e ON e.lead_id=l.id LEFT JOIN users u ON u.id=l.scout_id LEFT JOIN signatures s ON s.lead_id=l.id AND s.voided_at IS NULL ${actor.role==='owner'?'':'WHERE l.scout_id=?'} ORDER BY l.updated_at DESC,l.id`,...(actor.role==='owner'?[]:[actor.id])).map(l=>{
       const raw=l.source_json?JSON.parse(l.source_json):null;delete l.source_json;
       l.origin=l.source_key?'historical':'new';
       if(actor.role==='owner')l.source=raw;else delete l.owner_notes;
@@ -213,14 +242,14 @@ export class CRMStore {
     let stage=input.stage ?? previous.stage;if(!Object.hasOwn(STAGES,stage))fail(400,'Estado no válido.');
     if((stage==='signed')!==(previous.stage==='signed'))fail(400,'Registra o rectifica la firma desde su apartado.');
     const scoutId=input.scoutId===undefined?previous.scout_id:input.scoutId||null;
-    if(previous.report_id && scoutId!==previous.scout_id)fail(400,'La selección conserva al colaborador que la realizó.');
+    if((previous.report_id || previous.external_source) && scoutId!==previous.scout_id)fail(400,'La selección conserva al colaborador que la realizó.');
     if(previous.signed_date && scoutId!==previous.scout_id)fail(400,'Rectifica la firma antes de cambiar el colaborador.');
     if(scoutId && !this.user(scoutId))fail(400,'Colaborador no válido.');
     const municipality=text(input.municipality ?? previous.municipality,120);this.checkMunicipality(municipality);
     const followup=text(input.followupDate ?? previous.followup_date,10);if(followup && !validDate(followup))fail(400,'Fecha de seguimiento no válida.');
     const level=text(input.level ?? previous.level,60),contact=text(input.contact ?? previous.contact,500),notes=text(input.ownerNotes ?? previous.owner_notes,10000);
     if(contact && contact.length<6)fail(400,'Introduce un teléfono o correo de contacto válido.');
-    if(previous.report_id && !contact){if(stage==='signed')fail(400,'Conserva el contacto de los jugadores firmados.');stage='pending_contact';}
+    if((previous.report_id || previous.external_source) && !contact){if(stage==='signed')fail(400,'Conserva el contacto de los jugadores firmados.');stage='pending_contact';}
     if(contact && stage==='pending_contact')stage='contacted';
     const team=text(input.team ?? previous.team,120),league=text(input.league ?? previous.league,120),category=text(input.category ?? previous.category,120);
     return this.transaction(()=>{this.run('UPDATE leads SET stage=?,scout_id=?,municipality=?,followup_date=?,level=?,contact=?,owner_notes=?,team=?,league=?,category=?,revision=revision+1,updated_at=? WHERE id=?',stage,scoutId,municipality,followup,level,contact,notes,team,league,category,stamp(),id);this.audit(actor,'lead.update',id,{before:previous.stage,after:stage,scoutId});return this.lead(actor,id);});
