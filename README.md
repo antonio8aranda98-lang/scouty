@@ -80,3 +80,6 @@ La URL esperada para este repositorio es `https://antonio8aranda98-lang.github.i
 Incluye seguimiento individual HUNDRA, captación global de ambas marcas, formularios, validaciones, una única caja de notas, revisión editable por perfil, borradores locales, PDF con varias páginas y servidor de redacción con OpenAI. El servicio requiere configurar secretos antes de usarse. No se han añadido fichajes, pagos, promesas de becas ni decisiones automatizadas.
 
 Código © Antonio Aranda. No se concede una licencia de reutilización por el mero hecho de que el repositorio sea público. HUNDRA y United Sports Agency conservan sus marcas.
+
+
+La agenda privada permite a Antonio asignar partidos a sus ojeadores y planificar por día, franja de inicio y varios municipios (mediante clics o un recuadro en el mapa). Los colaboradores consultan sus asignaciones y registran informes; pueden incorporar leads externos sin vincularlos a un partido. En United, las consultas individuales a fichas públicas RFFM permiten guardar recuentos agregados por año de nacimiento, con indicación de datos sin comprobar. Consulta la guía de [CRM](docs/CRM.md).

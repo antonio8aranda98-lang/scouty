@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { CRMStore } from '../server/crm/store.js';
 import { competitionScope,catalogFromProps,registryExclusions,fixturesFromCalendar,nextProps,RFFMSync } from '../server/crm/rffm.js';
 
+const assign=(store,member,id)=>store.assign(store.get("SELECT * FROM users WHERE role='owner'"),id,{scoutId:member.id});
+const unassign=(store,member,id)=>store.unassign(store.get("SELECT * FROM users WHERE role='owner'"),id,{scoutId:member.id,reason:'Rectificación de prueba'});
 const now=()=>new Date('2026-12-08T19:00:00Z');
 function setup(){const s=new CRMStore(':memory:',{municipalities:['Madrid'],now});const owner=s.addUser(null,{username:'antonio',name:'Antonio'},'test-hash',{bootstrap:true});const scout=s.addUser(owner,{username:'scout',name:'Ojeador'},'test-hash');s.replaceAgendaExclusions({season:'2026-2027',teams:[],revision:1,unresolved:0},now().toISOString());return{s,owner,scout};}
 const fixture=(extra={})=>({sourceKey:'rffm:22:111',sourceUrl:'https://www.rffm.es/acta-partido/111',season:'2026-2027',competitionId:'100',groupId:'200',brand:'scouting',category:'Juvenil',league:'Primera Juvenil · Grupo 1',date:'2026-12-06',time:'12:00',home:'Local A',away:'Visitante B',homeId:'1',awayId:'2',venue:'Campo',municipality:'Madrid',notes:'',...extra});
 function imported(s,owner,f=fixture()){s.importAgendaGroup(owner,{fixtures:[f],allKeys:[f.sourceKey],season:f.season,groupId:f.groupId,checkedAt:now().toISOString()});return s.get('SELECT match_id FROM rffm_matches WHERE source_key=?',f.sourceKey).match_id;}
-function completed(s,scout,id){s.claim(scout,id);let r=s.openReport(scout,id);const p=r.draft.players[0];p.data={name:'Perfil de prueba',number:'7',team:'Local A',contact:'family@example.test'};r.draft.data.result='2-1';r.draft.report={general:'',players:[{id:p.id,summary:'He observado buena lectura del espacio.'}],conclusion:''};r.draft.stale=false;r.draft.reviewed=true;r=s.saveReport(scout,r.id,{draft:r.draft,revision:r.revision});s.publish(scout,r.id,{revision:r.revision});return r;}
+function completed(s,scout,id){assign(s,scout,id);let r=s.openReport(scout,id);const p=r.draft.players[0];p.data={name:'Perfil de prueba',number:'7',team:'Local A',contact:'family@example.test'};r.draft.data.result='2-1';r.draft.report={general:'',players:[{id:p.id,summary:'He observado buena lectura del espacio.'}],conclusion:''};r.draft.stale=false;r.draft.reviewed=true;r=s.saveReport(scout,r.id,{draft:r.draft,revision:r.revision});s.publish(scout,r.id,{revision:r.revision});return r;}
 
 test('RFFM: catálogo explícito por fútbol, sexo y edad; todas las ligas solicitadas y ninguna división juvenil excluida',()=>{
   const c=n=>({codigo:'123',nombre:n,codigo_tipo_juego:'1',tipo_competicion:'2'});
@@ -49,24 +51,24 @@ test('Agenda: importación idempotente, equipos HUNDRA excluidos y reserva globa
   const {s,owner,scout}=setup();try{
     const id=imported(s,owner);imported(s,owner);assert.equal(s.get('SELECT COUNT(*) n FROM matches').n,1);
     s.replaceAgendaExclusions({season:'2026-2027',teams:['1'],revision:2,unresolved:0},now().toISOString());
-    let card=s.listMatches(scout)[0];assert.deepEqual(card.excluded_teams,['Local A']);assert.deepEqual(card.target_teams,['Visitante B']);s.claim(scout,id);
+    let card=s.listMatches(owner)[0];assert.deepEqual(card.excluded_teams,['Local A']);assert.deepEqual(card.target_teams,['Visitante B']);assign(s,scout,id);
     assert.deepEqual(s.openReport(scout,id).targets,['Visitante B']);
-    s.leave(scout,id);s.replaceAgendaExclusions({season:'2026-2027',teams:[],revision:3,unresolved:0},now().toISOString());
+    unassign(s,scout,id);s.replaceAgendaExclusions({season:'2026-2027',teams:[],revision:3,unresolved:0},now().toISOString());
     completed(s,scout,id);
     const next=imported(s,owner,fixture({sourceKey:'rffm:22:114',home:'Local A renombrado',away:'Otro rival',homeId:'1',awayId:'3',date:'2026-12-13'}));
-    card=s.listMatches(scout).find(m=>m.id===next);assert.equal(card.home_seen,true);assert.equal(card.availability,'orange');assert.deepEqual(card.target_teams,['Otro rival']);
-    const cadete=imported(s,owner,fixture({sourceKey:'rffm:22:115',home:'Local A renombrado',away:'Otro cadete',homeId:'1',awayId:'4',category:'Cadete',groupId:'201'}));assert.equal(s.listMatches(scout).find(m=>m.id===cadete).home_seen,false);
+    card=s.listMatches(owner).find(m=>m.id===next);assert.equal(card.home_seen,true);assert.equal(card.availability,'orange');assert.deepEqual(card.target_teams,['Otro rival']);
+    const cadete=imported(s,owner,fixture({sourceKey:'rffm:22:115',home:'Local A renombrado',away:'Otro cadete',homeId:'1',awayId:'4',category:'Cadete',groupId:'201'}));assert.equal(s.listMatches(owner).find(m=>m.id===cadete).home_seen,false);
     assert.equal(s.commissions(scout,'2026-12').totalCents,2500);
   }finally{s.close();}
 });
 test('Agenda: reprogramación reservada necesita confirmación, invalida revisión y protege el máximo mensual',()=>{
   const {s,owner,scout}=setup();try{
-    const id=imported(s,owner);s.claim(scout,id);const r=s.openReport(scout,id);r.draft.reviewed=true;r.draft.notes.general='Conservar estas notas';s.run('UPDATE reports SET draft=? WHERE id=?',JSON.stringify(r.draft),r.id);
+    const id=imported(s,owner);assign(s,scout,id);const r=s.openReport(scout,id);r.draft.reviewed=true;r.draft.notes.general='Conservar estas notas';s.run('UPDATE reports SET draft=? WHERE id=?',JSON.stringify(r.draft),r.id);
     imported(s,owner,fixture({date:'2027-01-03',time:'17:00'}));let m=s.match(id);
-    assert.equal(m.date,'2026-12-06');assert.equal(m.needs_review,1);assert.throws(()=>s.claim(scout,id),/revisar/);
+    assert.equal(m.date,'2026-12-06');assert.equal(m.needs_review,1);assert.throws(()=>assign(s,scout,id),/revisar/);
     assert.throws(()=>s.applyAgendaChange(scout,id,{revision:m.revision,checkedAt:m.source_checked_at}),/Solo Antonio/);
     s.applyAgendaChange(owner,id,{revision:m.revision,checkedAt:m.source_checked_at});assert.equal(s.match(id).date,'2027-01-03');assert.equal(s.report(scout,r.id).draft.notes.general,'Conservar estas notas');assert.equal(s.report(scout,r.id).draft.reviewed,false);assert.equal(s.report(scout,r.id).draft.data.date,'2027-01-03');
-    for(let i=0;i<12;i++){const f=s.createMatch(owner,{brand:'united',date:'2027-02-07',category:'Juvenil',home:`Otro ${i}`,away:`Rival ${i}`});s.claim(scout,f.id);}
+    for(let i=0;i<12;i++){const f=s.createMatch(owner,{brand:'united',date:'2027-02-07',category:'Juvenil',home:`Otro ${i}`,away:`Rival ${i}`});assign(s,scout,f.id);}
     imported(s,owner,fixture({date:'2027-02-06'}));m=s.match(id);assert.throws(()=>s.applyAgendaChange(owner,id,{revision:m.revision,checkedAt:m.source_checked_at}),/12 partidos/);assert.equal(s.match(id).date,'2027-01-03');
     assert.equal(s.commissions(scout,'2026-12').totalCents,0);
   }finally{s.close();}
@@ -81,7 +83,7 @@ test('Agenda: cambios tras un informe enviado no reescriben evidencias ni comisi
 });
 test('Agenda: antigüedad y errores 429 bloquean nuevas reservas, respetan Retry-After y conservan últimos datos',async()=>{
   const {s,owner,scout}=setup();try{
-    const id=imported(s,owner);s.run("UPDATE rffm_matches SET checked_at='2026-12-01T10:00:00Z'");assert.throws(()=>s.claim(scout,id),/actualizarse/);
+    const id=imported(s,owner);s.run("UPDATE rffm_matches SET checked_at='2026-12-01T10:00:00Z'");assert.throws(()=>assign(s,scout,id),/actualizarse/);
     let calls=0;const sync=new RFFMSync(s,{now,requestGap:0,pause:async()=>{},fetchImpl:async()=>{calls++;return new Response('',{status:429,headers:{'Retry-After':'7200'}});}});
     await sync.run(owner);assert.equal(sync.status().retryAt,'2026-12-08T21:00:00.000Z');assert.equal(sync.status().running,false);await sync.run(owner);await sync.run(owner,{repairLocations:true});assert.equal(calls,1);assert.equal(s.get('SELECT COUNT(*) n FROM matches').n,1);
   }finally{s.close();}
@@ -119,7 +121,7 @@ test('Agenda: pasada completa enumera cada grupo, conserva fallos parciales y so
 
 test('Agenda: enriquecer municipio no bloquea reservas ni altera un partido ya visto',()=>{
  const {s,owner,scout}=setup();try{
-  const id=imported(s,owner,fixture({municipality:''}));s.claim(scout,id);s.openReport(scout,id);
+  const id=imported(s,owner,fixture({municipality:''}));assign(s,scout,id);s.openReport(scout,id);
   imported(s,owner,fixture({municipality:'Madrid'}));assert.equal(s.match(id).needs_review,0);assert.equal(s.match(id).municipality,'Madrid');
   completed(s,scout,id);imported(s,owner,fixture({municipality:''}));assert.equal(s.match(id).municipality,'Madrid');assert.equal(s.match(id).needs_review,0);assert.equal(s.commissions(scout,'2026-12').baseCents,2500);
  }finally{s.close();}

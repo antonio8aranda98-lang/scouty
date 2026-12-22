@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {agendaView,filteredData,metricsView,crmView,leadTotals,groupedMetrics,madridSVG,UNKNOWN_MUNICIPALITY} from '../src/crm/analytics.js';
 const game=(id,extra={})=>({id,brand:'scouting',category:'Juvenil',league:'Primera · Grupo 1',municipality:'Madrid',home:'Local A',away:'Rival B',venue:'Campo',date:'2026-12-12',time:'12:00',cancelled:0,my_state:null,watched_count:0,...extra});
-const options={today:'2026-12-09',role:'collaborator'};
+const options={today:'2026-12-09',role:'owner'};
 test('CRM: cada Kanban contiene una sola marca y conserva el histórico de United separado del CRM nuevo',()=>{
   const base={municipality:'Madrid',category:'Juvenil',league:'Liga compartida',observed_date:'2026-12-12',stage:'hot'};
   const data={leads:[{...base,id:'hundra',brand:'scouting'},{...base,id:'united',brand:'united'},{...base,id:'history-united',brand:'united',origin:'historical'},{...base,id:'history-hundra',brand:'scouting',origin:'historical'},{...base,id:'unknown',brand:''}],matches:[]};
@@ -46,7 +46,7 @@ test('Agenda: los partidos sin municipio permanecen accesibles y las vistas de r
   assert.deepEqual(agendaView(data,{municipality:UNKNOWN_MUNICIPALITY},options).matches.map(m=>m.id),['unknown']);
   assert.equal(agendaView(data,{municipality:UNKNOWN_MUNICIPALITY},options).total,3);
   assert.deepEqual(agendaView(data,{}, {...options,mode:'mine'}).matches.map(m=>m.id),['mine']);
-  assert.deepEqual(agendaView(data,{}, {...options,mode:'seen'}).matches.map(m=>m.id),['watched']);
+  assert.deepEqual(agendaView(data,{}, {...options,mode:'seen',role:'collaborator'}).matches.map(m=>m.id),['watched']);
   assert.deepEqual(agendaView(data,{}, {...options,mode:'seen',role:'owner'}).matches.map(m=>m.id),['other-watched','watched']);
 });
 test('Histórico: 27 firmas de 338 fichas usan el total y conservan el desglose de seguimiento y pendientes',()=>{
