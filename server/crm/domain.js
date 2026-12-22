@@ -1,3 +1,4 @@
+import {payPlan} from '../../src/crm/pay.js';
 export class CRMError extends Error { constructor(status, message) { super(message); this.status = status; } }
 export function fail(status, message) { throw new CRMError(status, message); }
 export const BRANDS = ['scouting', 'united'];
@@ -27,8 +28,8 @@ export const teamKeys = (match,name) => {
   return [...(officialId&&match.season?[JSON.stringify([match.brand,teamName(match.category),match.season,'rffm',officialId])]:[]),teamKey(match,name)];
 };
 export const publicUser = u => ({ id:u.id, username:u.username, name:u.name, role:u.role, active:Boolean(u.active) });
-export function commissionSummary({ matches, signatures }) {
-  const baseCents = Math.min(12, matches.length) * 2500;
+export function commissionSummary({ matches, signatures, compensation=payPlan('per_match') }) {
+  const baseCents = compensation.employmentType==='contracted' ? compensation.monthlyFixedCents : Math.min(12, matches.length) * 2500;
   const bonusCents = signatures.reduce((sum, s) => sum + s.amount_cents, 0);
-  return { watched:matches.length, maximum:12, baseCents, bonusCents, totalCents:baseCents + bonusCents, matches, signatures };
+  return { watched:matches.length, maximum:compensation.maximum, baseCents, bonusCents, totalCents:baseCents + bonusCents, matches, signatures };
 }

@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { CRMStore } from './store.js';
 import { RFFMSync } from './rffm.js';
 import {TeamBirthYears} from './team-birth-years.js';
-import { CRMError, fail, owner, publicUser, todayMadrid, STAGES } from './domain.js';
+import { CRMError, fail, owner, todayMadrid, STAGES } from './domain.js';
 import { hashPassword, verifyPassword, digest, token, cookie } from './auth.js';
 import { validateMatchPayload } from '../match-ai.js';
 
@@ -72,13 +72,13 @@ export async function createCRMApp({ config=configFromEnv(), store, fetchImpl=fe
         for(const key of keys)store.run('DELETE FROM login_attempts WHERE key=?',key);
         store.run('DELETE FROM sessions WHERE expires_at<? OR last_seen<?',Date.now(),Date.now()-1800000);
         const value=token(),csrf=token();store.run('INSERT INTO sessions VALUES(?,?,?,?,?)',digest(value),user.id,csrf,Date.now()+43200000,Date.now());
-        setCookie(res,value);store.audit(user,'session.login',user.id);send(res,200,{user:publicUser(user),csrf});return;
+        setCookie(res,value);store.audit(user,'session.login',user.id);send(res,200,{user:store.profile(user),csrf});return;
       }
       const {s,actor}=session(req);
       if(mutation && req.headers['x-csrf-token']!==s.csrf)fail(403,'Recarga el CRM para continuar con una sesión válida.');
-      if(path==='/api/session' && method==='GET'){send(res,200,{user:publicUser(actor),csrf:s.csrf,today:todayMadrid(),stages:STAGES});return;}
+      if(path==='/api/session' && method==='GET'){send(res,200,{user:store.profile(actor),csrf:s.csrf,today:todayMadrid(),stages:STAGES});return;}
       if(path==='/api/logout' && method==='POST'){store.run('DELETE FROM sessions WHERE hash=?',s.hash);setCookie(res,'',0);send(res,200,{ok:true});return;}
-      if(path==='/api/data' && method==='GET'){send(res,200,{matches:store.listMatches(actor),leads:store.leads(actor),users:actor.role==='owner'?store.users(actor):[],...(actor.role==='owner'?{teamSelections:store.teamSelections(actor)}:{}),agenda:agenda.status(),teamRosters:birthYears.summaries(),birthYears:birthYears.status(),today:todayMadrid()});return;}
+      if(path==='/api/data' && method==='GET'){send(res,200,{user:store.profile(actor),matches:store.listMatches(actor),leads:store.leads(actor),users:actor.role==='owner'?store.users(actor):[],...(actor.role==='owner'?{teamSelections:store.teamSelections(actor)}:{}),agenda:agenda.status(),teamRosters:birthYears.summaries(),birthYears:birthYears.status(),today:todayMadrid()});return;}
       if(path==='/api/teams/birth-years' && method==='POST'){const input=await body(req);send(res,202,birthYears.start(actor,input.matchId));return;}
       if(path==='/api/agenda/sync' && method==='POST'){owner(actor);await body(req);void agenda.run(actor,{manual:true});send(res,202,agenda.status());return;}
       const agendaMatch=path.match(/^\/api\/agenda\/([^/]+)\/accept$/);
